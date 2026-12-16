@@ -10,11 +10,13 @@ const props = defineProps({
 // Le foto sono Blob in IndexedDB: per mostrarle serve un object URL,
 // da liberare quando cambia la foto o il componente sparisce.
 const url = ref(null)
+const failed = ref(false) // immagine non decodificabile: si mostra il segnaposto
 const revoke = () => url.value && URL.revokeObjectURL(url.value)
 watch(
   () => props.blob,
   (blob) => {
     revoke()
+    failed.value = false
     url.value = blob ? URL.createObjectURL(blob) : null
   },
   { immediate: true },
@@ -66,7 +68,7 @@ const initial = computed(() => Array.from((props.name || '').trim())[0]?.toUpper
 
 <template>
   <div class="wish-photo" :style="{ '--h': hue }">
-    <img v-if="url" :src="url" :alt="name" draggable="false" />
+    <img v-if="url && !failed" :src="url" :alt="name" draggable="false" @error="failed = true" />
     <div v-else class="placeholder" aria-hidden="true">
       <span class="glyph" :class="{ emoji }">{{ emoji || initial }}</span>
     </div>

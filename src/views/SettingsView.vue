@@ -18,7 +18,8 @@ const { wishes, exportBackup, parseBackup, replaceAll } = useWishes()
 const { user, profile, signOut, updateUsername, updatePassword } = useAuth()
 const {
   statusKey,
-  lastError,
+  lastErrorDetail,
+  errorReport,
   lastSyncedAt,
   pendingCount,
   localOnlyCount,
@@ -100,6 +101,30 @@ const lastSyncLabel = computed(() =>
       })
     : 'mai in questa sessione',
 )
+
+const copyState = ref('') // '' | 'copied' | 'failed'
+async function copyReport() {
+  const text = errorReport.value
+  let ok = false
+  try {
+    await navigator.clipboard.writeText(text)
+    ok = true
+  } catch {
+    // Fallback per i browser che non permettono l'accesso agli appunti
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    area.setSelectionRange(0, text.length)
+    ok = document.execCommand?.('copy') ?? false
+    area.remove()
+  }
+  copyState.value = ok ? 'copied' : 'failed'
+  setTimeout(() => (copyState.value = ''), 2500)
+}
 
 async function onMigrate() {
   migrationMessage.value = ''
@@ -253,8 +278,8 @@ async function onImport(event) {
         </button>
       </div>
       <p v-if="migrationMessage" class="group-footer" role="status">{{ migrationMessage }}</p>
-      <p v-else-if="statusKey === 'error' && lastError" class="group-footer error-text">
-        {{ lastError }}
+      <p v-else-if="statusKey === 'error'" class="group-footer error-text">
+        Alcuni dati non sono stati sincronizzati: i dettagli sono qui sotto.
       </p>
       <p v-else class="group-footer">
         Ultima sincronizzazione: {{ lastSyncLabel }}.
@@ -263,6 +288,23 @@ async function onImport(event) {
           questo telefono.
         </template>
       </p>
+
+      <!-- Ultimo errore: da copiare e inviare per la diagnosi -->
+      <template v-if="lastErrorDetail">
+        <h2 class="group-header">Ultimo errore</h2>
+        <div class="group error-box">
+          <pre class="error-report">{{ errorReport }}</pre>
+        </div>
+        <div class="error-actions">
+          <button type="button" class="btn btn-small" @click="copyReport">
+            {{ copyState === 'copied' ? 'Copiato' : 'Copia dettagli' }}
+          </button>
+          <button type="button" class="btn btn-tinted btn-small" @click="syncNow()">Riprova</button>
+        </div>
+        <p v-if="copyState === 'failed'" class="group-footer">
+          Copia non riuscita: tieni premuto sul testo per selezionarlo.
+        </p>
+      </template>
 
       <!-- Backup -->
       <h2 class="group-header">Backup</h2>
@@ -413,6 +455,32 @@ dd {
 
 .prefix {
   color: var(--color-text-2);
+}
+
+.error-box {
+  padding: 12px 16px;
+}
+
+.error-report {
+  margin: 0;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text-2);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.error-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.error-actions .btn {
+  flex: 1;
 }
 
 .sheet-submit {
