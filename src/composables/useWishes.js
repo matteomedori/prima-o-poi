@@ -1,41 +1,42 @@
-import { ref, computed } from 'vue'
-import { openDB } from 'idb'
+import { computed } from 'vue'
 import { uuid } from '@/utils/id'
 import { parsePrice } from '@/utils/format'
 import { blobToDataURL, dataURLToBlob } from '@/utils/image'
+import {
+  records,
+  loaded,
+  error,
+  load,
+  findRecord,
+  saveRecords,
+  removeRecords,
+} from '@/lib/wishStore'
+import { useAuth } from './useAuth'
 
-const DB_NAME = 'lista-desideri'
-const DB_VERSION = 1
-const STORE = 'wishes'
+// Interfaccia verso le viste invariata rispetto alla versione solo locale.
+// Ogni modifica viene salvata subito in IndexedDB e marcata "da sincronizzare":
+// l'invio a Supabase lo fa useSync.
+
 const BACKUP_VERSION = 1
 
 export const PRIORITIES = ['bassa', 'media', 'alta']
 export const STATES = { WANTED: 'desiderato', BOUGHT: 'comprato' }
 
-let dbPromise = null
-function getDB() {
-  dbPromise ??= openDB(DB_NAME, DB_VERSION, {
-    upgrade(db) {
-      const store = db.createObjectStore(STORE, { keyPath: 'id' })
-      store.createIndex('stato', 'stato')
-    },
-  })
-  return dbPromise
-}
-
-// Stato condiviso tra tutti i componenti (singleton a livello di modulo)
-const wishes = ref([])
-const loaded = ref(false)
-const error = ref(null)
-let loadPromise = null
+const { userId } = useAuth()
 
 const text = (v) => (v == null ? '' : String(v).trim())
+const now = () => new Date().toISOString()
 
-/** Crea un record pulito e serializzabile (niente Proxy di Vue) da salvare in IndexedDB. */
-function toRecord(data) {
+// Versione di una modifica: adesso, ma sempre DOPO la versione da cui si parte.
+// Se l'orologio di un altro dispositivo era avanti, una modifica fatta qui dopo
+// aver visto la sua versione deve comunque risultare più recente.
+const nextVersion = (record) =>
+  new Date(Math.max(Date.now(), (Date.parse(record?.updatedAt) || 0) + 1)).toISOString()
+
+/** Campi del desiderio, puliti e serializzabili (niente Proxy di Vue). */
+function normalizeDomain(data) {
   const bought = data.stato === STATES.BOUGHT
   return {
-    id: data.id || uuid(),
     nome: text(data.nome),
     link: text(data.link),
     prezzo: parsePrice(data.prezzo),
@@ -44,55 +45,75 @@ function toRecord(data) {
     priorita: PRIORITIES.includes(data.priorita) ? data.priorita : 'media',
     note: text(data.note),
     stato: bought ? STATES.BOUGHT : STATES.WANTED,
-    dataAggiunta: data.dataAggiunta || new Date().toISOString(),
-    dataAcquisto: bought ? data.dataAcquisto || new Date().toISOString() : null,
+    dataAggiunta: data.dataAggiunta || now(),
+    dataAcquisto: bought ? data.dataAcquisto || now() : null,
   }
 }
 
-function load() {
-  loadPromise ??= getDB()
-    .then((db) => db.getAll(STORE))
-    .then((list) => {
-      wishes.value = list
-      loaded.value = true
-    })
-    .catch((e) => {
-      console.error(e)
-      error.value = e
-      loadPromise = null
-    })
-  return loadPromise
-}
+// Visibili: non eliminati, dell'account collegato oppure ancora "solo su questo telefono"
+const wishes = computed(() =>
+  records.value.filter(
+    (r) => !r.deletedAt && (r.userId == null || r.userId === userId.value),
+  ),
+)
+
+const getWish = (id) => wishes.value.find((w) => w.id === id) ?? null
 
 async function addWish(data) {
-  const record = toRecord({ ...data, id: undefined, dataAggiunta: undefined })
-  if (!record.nome) throw new Error('Il nome è obbligatorio')
-  await (await getDB()).put(STORE, record)
-  wishes.value = [...wishes.value, record]
+  const domain = normalizeDomain({ ...data, dataAggiunta: undefined })
+  if (!domain.nome) throw new Error('Il nome è obbligatorio')
+  const record = {
+    id: uuid(),
+    ...domain,
+    userId: userId.value,
+    updatedAt: now(),
+    deletedAt: null,
+    dirty: true,
+    fotoDirty: !!domain.foto,
+    fotoPath: null,
+    fotoRemoteVersion: null,
+    fotoVersion: null,
+  }
+  await saveRecords([record])
   return record
 }
 
 async function updateWish(id, changes) {
-  const current = wishes.value.find((w) => w.id === id)
+  const current = getWish(id)
   if (!current) throw new Error('Desiderio non trovato')
-  const record = toRecord({ ...current, ...changes, id })
-  if (!record.nome) throw new Error('Il nome è obbligatorio')
-  await (await getDB()).put(STORE, record)
-  wishes.value = wishes.value.map((w) => (w.id === id ? record : w))
+  const domain = normalizeDomain({ ...current, ...changes })
+  if (!domain.nome) throw new Error('Il nome è obbligatorio')
+  const fotoChanged = domain.foto !== current.foto
+  const record = {
+    ...current,
+    ...domain,
+    updatedAt: nextVersion(current),
+    dirty: true,
+    fotoDirty: current.fotoDirty || fotoChanged,
+    fotoVersion: fotoChanged ? null : current.fotoVersion,
+  }
+  await saveRecords([record])
   return record
 }
 
 async function deleteWish(id) {
-  await (await getDB()).delete(STORE, id)
-  wishes.value = wishes.value.filter((w) => w.id !== id)
+  const current = getWish(id)
+  if (!current) return
+  if (current.userId == null) {
+    // Mai entrato in un account: si può cancellare davvero
+    await removeRecords([id])
+    return
+  }
+  // Eliminazione "soft": deleted_at si propaga agli altri dispositivi
+  const t = nextVersion(current)
+  await saveRecords([
+    { ...current, foto: null, deletedAt: t, updatedAt: t, dirty: true, fotoDirty: true },
+  ])
 }
 
-const markBought = (id) =>
-  updateWish(id, { stato: STATES.BOUGHT, dataAcquisto: new Date().toISOString() })
+const markBought = (id) => updateWish(id, { stato: STATES.BOUGHT, dataAcquisto: now() })
 
 const restoreWish = (id) => updateWish(id, { stato: STATES.WANTED, dataAcquisto: null })
-
-const getWish = (id) => wishes.value.find((w) => w.id === id) ?? null
 
 const categories = computed(() =>
   [...new Set(wishes.value.map((w) => w.categoria).filter(Boolean))].sort((a, b) =>
@@ -100,20 +121,31 @@ const categories = computed(() =>
   ),
 )
 
+/* ---------- Backup ---------- */
+
 /** Crea il file di backup: JSON con le foto convertite in base64 (data URL). */
 async function exportBackup() {
   const desideri = await Promise.all(
     wishes.value.map(async (w) => ({
-      ...w,
+      id: w.id,
+      nome: w.nome,
+      link: w.link,
+      prezzo: w.prezzo,
       foto: w.foto ? await blobToDataURL(w.foto) : null,
+      categoria: w.categoria,
+      priorita: w.priorita,
+      note: w.note,
+      stato: w.stato,
+      dataAggiunta: w.dataAggiunta,
+      dataAcquisto: w.dataAcquisto,
     })),
   )
   const json = JSON.stringify(
-    { app: 'lista-desideri', versione: BACKUP_VERSION, esportatoIl: new Date().toISOString(), desideri },
+    { app: 'lista-desideri', versione: BACKUP_VERSION, esportatoIl: now(), desideri },
     null,
     2,
   )
-  const date = new Date().toISOString().slice(0, 10)
+  const date = now().slice(0, 10)
   return new File([json], `desideri-backup-${date}.json`, { type: 'application/json' })
 }
 
@@ -131,26 +163,59 @@ async function parseBackup(file) {
   return Promise.all(
     list
       .filter((x) => x && typeof x === 'object' && text(x.nome))
-      .map(async (x) =>
-        toRecord({
+      .map(async (x) => ({
+        id: typeof x.id === 'string' && x.id ? x.id : uuid(),
+        ...normalizeDomain({
           ...x,
           foto:
             typeof x.foto === 'string' && x.foto.startsWith('data:image/')
               ? await dataURLToBlob(x.foto)
               : null,
         }),
-      ),
+      })),
   )
 }
 
-/** Sostituisce tutti i desideri salvati con quelli passati. */
-async function replaceAll(records) {
-  const db = await getDB()
-  const tx = db.transaction(STORE, 'readwrite')
-  await tx.store.clear()
-  await Promise.all(records.map((r) => tx.store.put(r)))
-  await tx.done
-  wishes.value = records
+/**
+ * Sostituisce i desideri visibili con quelli del backup.
+ * Con un account, quelli non presenti nel backup vengono eliminati (soft delete,
+ * così l'eliminazione arriva anche agli altri dispositivi) e quelli importati
+ * vengono marcati da sincronizzare.
+ */
+async function replaceAll(list) {
+  const t = now()
+  const uid = userId.value
+  const importIds = new Set(list.map((r) => r.id))
+  const scope = wishes.value
+
+  const hardDelete = scope.filter((r) => r.userId == null && !importIds.has(r.id)).map((r) => r.id)
+  const tombstones = scope
+    .filter((r) => r.userId != null && !importIds.has(r.id))
+    .map((r) => {
+      const v = nextVersion(r)
+      return { ...r, foto: null, deletedAt: v, updatedAt: v, dirty: true, fotoDirty: true }
+    })
+
+  const imported = list.map((r) => {
+    const existing = findRecord(r.id)
+    // Stesso id ma di un altro account su questo telefono: serve un id nuovo
+    const clash = existing && existing.userId && existing.userId !== uid
+    return {
+      ...r,
+      id: clash ? uuid() : r.id,
+      userId: uid,
+      updatedAt: clash ? t : nextVersion(existing),
+      deletedAt: null,
+      dirty: true,
+      fotoDirty: true,
+      fotoPath: clash ? null : (existing?.fotoPath ?? null),
+      fotoRemoteVersion: clash ? null : (existing?.fotoRemoteVersion ?? null),
+      fotoVersion: null,
+    }
+  })
+
+  await removeRecords(hardDelete)
+  await saveRecords([...tombstones, ...imported])
 }
 
 export function useWishes() {

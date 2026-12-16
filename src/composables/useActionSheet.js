@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 
 // Stato condiviso: un solo action sheet alla volta, montato in App.vue
-const state = reactive({ open: false, title: '', message: '', actions: [] })
+const state = reactive({ open: false, title: '', message: '', actions: [], cancelLabel: 'Annulla' })
 let resolver = null
 
 /**
@@ -9,9 +9,9 @@ let resolver = null
  * oppure null se l'utente annulla.
  * actions: [{ label, value, destructive? }]
  */
-function ask({ title = '', message = '', actions = [] }) {
+function ask({ title = '', message = '', actions = [], cancelLabel = 'Annulla' }) {
   resolver?.(null)
-  Object.assign(state, { open: true, title, message, actions })
+  Object.assign(state, { open: true, title, message, actions, cancelLabel })
   return new Promise((resolve) => (resolver = resolve))
 }
 

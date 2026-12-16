@@ -12,6 +12,7 @@ import CategoryChips from '@/components/CategoryChips.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import WishCard from '@/components/WishCard.vue'
+import SyncBadge from '@/components/SyncBadge.vue'
 import { useWishes, STATES } from '@/composables/useWishes'
 import { useListFilters } from '@/composables/useListFilters'
 import { useScroll } from '@/composables/useScroll'
@@ -102,6 +103,7 @@ watch(
         {{ list.length }} {{ list.length === 1 ? 'desiderio' : 'desideri' }} ·
         <strong class="total">{{ formatPrice(total) }}</strong>
       </template>
+      <template #meta><SyncBadge /></template>
     </PageHeader>
 
     <div class="content">

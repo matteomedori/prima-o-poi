@@ -449,6 +449,13 @@ input::placeholder {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
+.segmented button.active {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
 /* ---------- Transizioni tra pagine ---------- */
 /* Il form si apre come foglio dal basso sopra la pagina corrente */
 

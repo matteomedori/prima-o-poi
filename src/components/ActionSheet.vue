@@ -33,7 +33,7 @@ const { state, choose } = useActionSheet()
             {{ action.label }}
           </button>
         </div>
-        <button type="button" class="panel action cancel" @click="choose(null)">Annulla</button>
+        <button type="button" class="panel action cancel" @click="choose(null)">{{ state.cancelLabel }}</button>
       </div>
     </Transition>
   </Teleport>

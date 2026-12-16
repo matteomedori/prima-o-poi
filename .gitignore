@@ -4,3 +4,8 @@ dev-dist
 *.local
 .DS_Store
 .netlify
+
+# Variabili d'ambiente (contengono le chiavi del progetto): solo l'esempio va su git
+.env
+.env.*
+!.env.example

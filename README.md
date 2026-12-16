@@ -1,12 +1,13 @@
 # Prima o poi
 
-La tua lista dei desideri: una PWA personale costruita con Vue 3 e Vite, da installare su iPhone da Safari con "Aggiungi a schermata Home". Niente App Store, niente account: i dati restano sul telefono.
+La tua lista dei desideri: una PWA personale costruita con Vue 3 e Vite, da installare su iPhone da Safari con "Aggiungi a schermata Home". Niente App Store. Funziona offline: i dati sono salvati sul telefono e, con un account, sincronizzati online con Supabase.
 
 ## Stack
 
 - Vue 3 e Vue Router
 - Vite
 - vite-plugin-pwa per manifest e service worker (Workbox, `autoUpdate`, funziona offline)
+- Supabase per account, sincronizzazione e foto online (`@supabase/supabase-js`)
 
 ## Struttura
 
@@ -17,22 +18,55 @@ src/
   assets/          design system: variabili colore/tipografia, tema chiaro/scuro, safe area
   components/      PageHeader, TabBar, WishCard, WishPhoto, PriorityDot, SearchField,
                    CategoryChips, BottomSheet, ActionSheet, EmptyState, Celebration, AppIcon
-  composables/     useWishes (dati in IndexedDB), useListFilters, useGoBack, useStandalone,
-                   useScroll e useActionSheet (solo interfaccia)
+  composables/     useWishes (dati), useAuth (account), useSync (sincronizzazione),
+                   useListFilters, useGoBack, useStandalone, useScroll, useActionSheet
+  lib/             client Supabase, archivio locale IndexedDB, messaggi di errore
   router/          rotte: /, /nuovo, /desiderio/:id, /desiderio/:id/modifica, /storico, /impostazioni
   utils/           formattazione, ridimensionamento foto, generazione id
-  views/           HomeView, WishFormView, WishDetailView, HistoryView, SettingsView
+  views/           WelcomeView, HomeView, WishFormView, WishDetailView, HistoryView, SettingsView
+supabase/
+  migrations/      001_init.sql (tabelle, RLS, Storage: da eseguire in Supabase)
   App.vue
   main.js
 vite.config.js     configurazione Vite e PWA
 netlify.toml       build, redirect SPA e header di cache per Netlify
+.env.example       variabili d'ambiente richieste (copiare in .env.local)
 ```
 
-## Dati
+## Dati e sincronizzazione
 
-I desideri sono salvati in IndexedDB (database `lista-desideri`, store `wishes`) tramite la libreria `idb`. Tutto l'accesso ai dati passa da `src/composables/useWishes.js`. Prima del salvataggio le foto vengono ridimensionate (lato lungo massimo 1024 px) e compresse in JPEG.
+L'app è **offline-first**:
 
-I dati restano solo sul dispositivo: usa **Impostazioni → Esporta backup** per salvarne una copia (file JSON con le foto in base64).
+- **IndexedDB** (libreria `idb`, database `lista-desideri`) è la fonte dei dati sul dispositivo. Ogni modifica viene salvata subito qui e marcata "da sincronizzare". Le foto vengono ridimensionate (lato lungo massimo 1024 px) e compresse in JPEG.
+- **Supabase** è la copia online: tabella `wishes` e foto nel bucket privato `wish-photos` (percorso `{user_id}/{wish_id}.jpg`).
+- `useSync` sincronizza all'avvio, al ritorno della rete, quando l'app torna in primo piano e poco dopo ogni modifica: invia le modifiche locali, poi scarica quelle arrivate sul server dall'ultima volta, poi scarica le foto mancanti e le tiene in cache per l'uso offline.
+- **Conflitti**: vince la versione con `updated_at` più recente. Lo controlla anche il server: un trigger ignora le versioni più vecchie di quella salvata. Una modifica fatta sul telefono è sempre più recente della versione da cui parte, anche se l'orologio di un altro dispositivo era avanti.
+- **Eliminazioni**: non si cancella la riga ma si imposta `deleted_at`, così l'eliminazione arriva anche agli altri dispositivi.
+- **Dati di prima degli account**: al primo accesso l'app chiede se caricarli nell'account. Restano sul telefono finché il server non conferma il caricamento; se rifiuti, puoi farlo più tardi da **Impostazioni → Sincronizzazione**.
+- **Backup**: **Impostazioni → Esporta backup** crea un file JSON con le foto in base64; l'importazione sostituisce i desideri anche nell'account.
+
+## Configurare Supabase
+
+1. Crea un progetto su [supabase.com](https://supabase.com) (una regione europea, es. Frankfurt).
+2. **SQL Editor → New query**: incolla tutto `supabase/migrations/001_init.sql` ed esegui con **Run**. Lo script crea:
+   - `profiles` (creato in automatico alla registrazione, con il nome utente)
+   - `wishes` con `user_id`, `updated_at`, `deleted_at` e gli indici
+   - il bucket privato `wish-photos`
+   - la Row Level Security: ognuno legge e scrive solo i propri dati e le proprie foto. Tutte le letture passano dalla funzione `public.can_view_user()`: per la fase "amici" basta estendere quella.
+
+   Lo script si può rieseguire senza problemi.
+3. **Authentication → Sign In / Providers → Email**: lascia attivo il provider Email e **disattiva "Confirm email"**, così dopo la registrazione si entra subito. Nella stessa pagina imposta la lunghezza minima della password a **8**.
+4. **Project Settings → API Keys**: copia la chiave **publishable** (`sb_publishable_…`). L'URL del progetto è in **Project Settings → Data API** (`https://….supabase.co`).
+   > Non usare mai la chiave **secret** / **service_role**: finirebbe nel codice dell'app e darebbe accesso a tutti i dati. L'app si rifiuta di partire con una chiave segreta.
+5. In locale compila `.env.local` (è già escluso da git):
+
+   ```
+   VITE_SUPABASE_URL=https://xxxxxxxxxxxx.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxxxxxx
+   ```
+
+   e riavvia `npm run dev`.
+6. Su Netlify: **Site configuration → Environment variables → Add a variable** e aggiungi le stesse due variabili. Poi **Deploys → Trigger deploy → Deploy site**: le variabili `VITE_` vengono inserite nell'app durante la build, quindi serve un nuovo deploy dopo averle aggiunte o cambiate.
 
 ## Sviluppo in locale
 

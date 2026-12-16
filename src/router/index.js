@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
+import { useAuth } from '@/composables/useAuth'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -37,11 +38,25 @@ const router = createRouter({
       component: () => import('@/views/SettingsView.vue'),
       meta: { tab: 'impostazioni' },
     },
+    {
+      path: '/benvenuto',
+      name: 'welcome',
+      component: () => import('@/views/WelcomeView.vue'),
+      meta: { public: true, hideTabBar: true },
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
   scrollBehavior(to, from, savedPosition) {
     return savedPosition ?? { top: 0 }
   },
+})
+
+// Serve un account: senza utente collegato si va alla schermata di benvenuto
+router.beforeEach(async (to) => {
+  const { user, init } = useAuth()
+  await init()
+  if (!user.value && !to.meta.public) return { name: 'welcome' }
+  if (user.value && to.name === 'welcome') return { name: 'home' }
 })
 
 // Il form (modal) entra dal basso sopra la pagina e ci riscende quando si chiude

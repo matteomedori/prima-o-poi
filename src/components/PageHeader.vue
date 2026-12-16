@@ -30,6 +30,7 @@ const largeOpacity = computed(() => Math.max(0, 1 - y.value / (collapseAt.value 
     <div class="large" :style="{ opacity: largeOpacity }">
       <h1>{{ props.title }}</h1>
       <p v-if="slots.subtitle" class="subtitle"><slot name="subtitle" /></p>
+      <div v-if="slots.meta" class="meta"><slot name="meta" /></div>
     </div>
   </header>
 </template>
@@ -99,6 +100,10 @@ h1 {
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
+}
+
+.meta {
+  margin-top: 4px;
 }
 
 .subtitle {

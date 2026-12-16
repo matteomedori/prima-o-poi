@@ -1,18 +1,115 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import BottomSheet from '@/components/BottomSheet.vue'
+import PasswordField from '@/components/PasswordField.vue'
+import SyncBadge from '@/components/SyncBadge.vue'
 import { useWishes, STATES } from '@/composables/useWishes'
+import { useAuth, USERNAME_RULE } from '@/composables/useAuth'
+import { useSync } from '@/composables/useSync'
 import { useStandalone } from '@/composables/useStandalone'
 import { useActionSheet } from '@/composables/useActionSheet'
 import { formatBytes } from '@/utils/format'
 
+const router = useRouter()
 const { wishes, exportBackup, parseBackup, replaceAll } = useWishes()
+const { user, profile, signOut, updateUsername, updatePassword } = useAuth()
+const {
+  statusKey,
+  lastError,
+  lastSyncedAt,
+  pendingCount,
+  localOnlyCount,
+  migrating,
+  syncNow,
+  migrateLocal,
+} = useSync()
 const { isStandalone } = useStandalone()
 const { confirm } = useActionSheet()
 
 const wantedCount = computed(() => wishes.value.filter((w) => w.stato === STATES.WANTED).length)
 const boughtCount = computed(() => wishes.value.length - wantedCount.value)
+
+/* ---------- Account ---------- */
+
+const accountMessage = ref('')
+
+const usernameSheet = reactive({ open: false, value: '', error: '', busy: false })
+function openUsername() {
+  Object.assign(usernameSheet, { open: true, value: profile.value?.username ?? '', error: '' })
+}
+async function saveUsername() {
+  usernameSheet.busy = true
+  usernameSheet.error = ''
+  try {
+    await updateUsername(usernameSheet.value)
+    usernameSheet.open = false
+    accountMessage.value = 'Nome utente aggiornato.'
+  } catch (e) {
+    usernameSheet.error = e.message
+  } finally {
+    usernameSheet.busy = false
+  }
+}
+
+const passwordSheet = reactive({ open: false, value: '', error: '', busy: false })
+function openPassword() {
+  Object.assign(passwordSheet, { open: true, value: '', error: '' })
+}
+async function savePassword() {
+  passwordSheet.busy = true
+  passwordSheet.error = ''
+  try {
+    await updatePassword(passwordSheet.value)
+    passwordSheet.open = false
+    passwordSheet.value = ''
+    accountMessage.value = 'Password aggiornata.'
+  } catch (e) {
+    passwordSheet.error = e.message
+  } finally {
+    passwordSheet.busy = false
+  }
+}
+
+async function onSignOut() {
+  const pending = pendingCount.value
+  const ok = await confirm({
+    title: 'Vuoi uscire dall’account?',
+    message: pending
+      ? `${pending} ${pending === 1 ? 'modifica non è ancora stata sincronizzata: resterà' : 'modifiche non sono ancora state sincronizzate: resteranno'} su questo telefono e verrà inviata al prossimo accesso.`
+      : 'I tuoi desideri restano salvati nell’account e su questo telefono.',
+    confirmLabel: 'Esci',
+  })
+  if (!ok) return
+  await signOut()
+  router.replace({ name: 'welcome' })
+}
+
+/* ---------- Sincronizzazione ---------- */
+
+const migrationMessage = ref('')
+const lastSyncLabel = computed(() =>
+  lastSyncedAt.value
+    ? new Date(lastSyncedAt.value).toLocaleString('it-IT', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : 'mai in questa sessione',
+)
+
+async function onMigrate() {
+  migrationMessage.value = ''
+  const result = await migrateLocal()
+  migrationMessage.value = result.ok
+    ? `${result.count} ${result.count === 1 ? 'desiderio caricato' : 'desideri caricati'} nell’account.`
+    : `${result.message} I desideri restano su questo telefono.`
+}
+
+/* ---------- Backup ---------- */
 
 const busy = ref(false)
 const message = ref('')
@@ -31,10 +128,8 @@ async function refreshStorage() {
 }
 onMounted(refreshStorage)
 
-/* ---------- Esportazione ---------- */
 // Due passaggi: prima si prepara il file (operazione asincrona), poi lo si condivide.
 // Safari permette navigator.share solo come risposta diretta a un tocco.
-
 async function prepareExport() {
   busy.value = true
   message.value = ''
@@ -71,8 +166,6 @@ async function saveExport() {
   notify('Backup scaricato.')
 }
 
-/* ---------- Importazione ---------- */
-
 async function onImport(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
@@ -83,7 +176,7 @@ async function onImport(event) {
     const records = await parseBackup(file)
     const ok = await confirm({
       title: `Il backup contiene ${records.length} desideri`,
-      message: `I ${wishes.value.length} desideri attuali verranno sostituiti. L’operazione non si può annullare.`,
+      message: `I ${wishes.value.length} desideri attuali verranno sostituiti, anche nell’account e sugli altri dispositivi. L’operazione non si può annullare.`,
       confirmLabel: 'Sostituisci i dati',
     })
     if (!ok) return
@@ -104,7 +197,75 @@ async function onImport(event) {
     <PageHeader title="Impostazioni" />
 
     <div class="content">
-      <h2 class="group-header first">Backup</h2>
+      <!-- Account -->
+      <h2 class="group-header first">Account</h2>
+      <div class="group">
+        <div class="group-row">
+          <span class="row-label">Email</span>
+          <span class="row-value">{{ user?.email }}</span>
+        </div>
+        <button type="button" class="group-row" @click="openUsername">
+          <span class="row-label">Nome utente</span>
+          <span class="row-value">{{ profile?.username ? `@${profile.username}` : '—' }}</span>
+          <AppIcon name="back" :size="16" class="chevron" />
+        </button>
+        <button type="button" class="group-row" @click="openPassword">
+          <span class="row-label">Cambia password</span>
+          <AppIcon name="back" :size="16" class="chevron" />
+        </button>
+        <button type="button" class="group-row danger" @click="onSignOut">
+          <span class="row-label">Esci</span>
+        </button>
+      </div>
+      <p v-if="accountMessage" class="group-footer success-text" role="status">{{ accountMessage }}</p>
+
+      <!-- Sincronizzazione -->
+      <h2 class="group-header">Sincronizzazione</h2>
+      <div class="group">
+        <div class="group-row">
+          <span class="row-label">Stato</span>
+          <SyncBadge />
+        </div>
+        <button
+          type="button"
+          class="group-row with-icon"
+          :disabled="statusKey === 'syncing' && pendingCount === 0"
+          @click="syncNow()"
+        >
+          <span class="row-icon"><AppIcon name="restore" :size="17" /></span>
+          <span class="row-label">Sincronizza ora</span>
+        </button>
+        <button
+          v-if="localOnlyCount"
+          type="button"
+          class="group-row with-icon"
+          :disabled="migrating"
+          @click="onMigrate"
+        >
+          <span class="row-icon"><AppIcon name="upload" :size="17" /></span>
+          <span class="row-label">
+            {{
+              migrating
+                ? 'Caricamento…'
+                : `Carica ${localOnlyCount} ${localOnlyCount === 1 ? 'desiderio' : 'desideri'} nell’account`
+            }}
+          </span>
+        </button>
+      </div>
+      <p v-if="migrationMessage" class="group-footer" role="status">{{ migrationMessage }}</p>
+      <p v-else-if="statusKey === 'error' && lastError" class="group-footer error-text">
+        {{ lastError }}
+      </p>
+      <p v-else class="group-footer">
+        Ultima sincronizzazione: {{ lastSyncLabel }}.
+        <template v-if="localOnlyCount">
+          {{ localOnlyCount }} {{ localOnlyCount === 1 ? 'desiderio è' : 'desideri sono' }} solo su
+          questo telefono.
+        </template>
+      </p>
+
+      <!-- Backup -->
+      <h2 class="group-header">Backup</h2>
       <div class="group">
         <button
           type="button"
@@ -134,6 +295,7 @@ async function onImport(event) {
         Il backup è un file JSON con tutti i desideri e le foto. Salvalo su File o iCloud Drive.
       </p>
 
+      <!-- Informazioni -->
       <h2 class="group-header">Informazioni</h2>
       <dl class="group">
         <div class="group-row">
@@ -157,6 +319,76 @@ async function onImport(event) {
         Per installare l’app su iPhone: in Safari tocca Condividi e poi “Aggiungi a schermata Home”.
       </p>
     </div>
+
+    <!-- Nome utente -->
+    <BottomSheet :open="usernameSheet.open" title="Nome utente" @close="usernameSheet.open = false">
+      <form novalidate @submit.prevent="saveUsername">
+        <div class="group">
+          <label class="group-row">
+            <span class="prefix">@</span>
+            <input
+              v-model="usernameSheet.value"
+              class="row-input"
+              type="text"
+              aria-label="Nome utente"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              maxlength="21"
+            />
+          </label>
+        </div>
+        <p class="group-footer">{{ USERNAME_RULE }}</p>
+        <p v-if="usernameSheet.error" class="group-footer error-text" role="alert">
+          {{ usernameSheet.error }}
+        </p>
+        <button
+          type="submit"
+          class="btn btn-primary btn-block sheet-submit"
+          :disabled="usernameSheet.busy || !usernameSheet.value.trim()"
+        >
+          {{ usernameSheet.busy ? 'Salvataggio…' : 'Salva' }}
+        </button>
+      </form>
+    </BottomSheet>
+
+    <!-- Cambia password -->
+    <BottomSheet :open="passwordSheet.open" title="Cambia password" @close="passwordSheet.open = false">
+      <form novalidate @submit.prevent="savePassword">
+        <!-- campo nascosto: dice al portachiavi iCloud per quale account salvare la password -->
+        <input
+          type="email"
+          class="visually-hidden"
+          autocomplete="username"
+          :value="user?.email"
+          readonly
+          tabindex="-1"
+          aria-hidden="true"
+        />
+        <div class="group">
+          <div class="group-row">
+            <PasswordField
+              v-model="passwordSheet.value"
+              label="Nuova password"
+              placeholder="Nuova password (almeno 8 caratteri)"
+              autocomplete="new-password"
+              :minlength="8"
+            />
+          </div>
+        </div>
+        <p v-if="passwordSheet.error" class="group-footer error-text" role="alert">
+          {{ passwordSheet.error }}
+        </p>
+        <button
+          type="submit"
+          class="btn btn-primary btn-block sheet-submit"
+          :disabled="passwordSheet.busy || passwordSheet.value.length < 8"
+        >
+          {{ passwordSheet.busy ? 'Salvataggio…' : 'Cambia password' }}
+        </button>
+      </form>
+    </BottomSheet>
   </div>
 </template>
 
@@ -171,6 +403,20 @@ dl {
 
 dd {
   margin: 0;
+}
+
+.chevron {
+  flex: none;
+  transform: rotate(180deg);
+  color: var(--color-text-3);
+}
+
+.prefix {
+  color: var(--color-text-2);
+}
+
+.sheet-submit {
+  margin-top: 16px;
 }
 
 .group-row:disabled,
