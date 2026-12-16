@@ -17,15 +17,22 @@ scripts/           generate-icons.js (icona con la clessidra)
 src/
   assets/          design system: variabili colore/tipografia, tema chiaro/scuro, safe area
   components/      PageHeader, TabBar, WishCard, WishPhoto, PriorityDot, SearchField,
-                   CategoryChips, BottomSheet, ActionSheet, EmptyState, Celebration, AppIcon
+                   CategoryChips, BottomSheet, ActionSheet, EmptyState, Celebration, AppIcon,
+                   FriendAvatar, PullToRefresh
   composables/     useWishes (dati), useAuth (account), useSync (sincronizzazione),
-                   useListFilters, useGoBack, useStandalone, useScroll, useActionSheet
-  lib/             client Supabase, archivio locale IndexedDB, messaggi di errore
-  router/          rotte: /, /nuovo, /desiderio/:id, /desiderio/:id/modifica, /storico, /impostazioni
+                   useFriends (amici), useListFilters, useGoBack, useStandalone, useScroll,
+                   useActionSheet
+  lib/             client Supabase, archivio locale IndexedDB, cache foto amici, messaggi di errore
+  router/          rotte: /, /nuovo, /desiderio/:id, /desiderio/:id/modifica, /amici,
+                   /amici/aggiungi, /amici/:friendId, /amici/:friendId/desiderio/:id,
+                   /invito/:code, /storico, /impostazioni
   utils/           formattazione, ridimensionamento foto, generazione id
-  views/           WelcomeView, HomeView, WishFormView, WishDetailView, HistoryView, SettingsView
+  views/           WelcomeView, HomeView, WishFormView, WishDetailView, HistoryView, SettingsView,
+                   FriendsView, AddFriendView, FriendProfileView, InviteView
 supabase/
-  migrations/      001_init.sql (tabelle, RLS, Storage: da eseguire in Supabase)
+  migrations/      001_init.sql (tabelle, RLS, Storage), 002_friends.sql (amici e inviti):
+                   da eseguire in ordine in Supabase
+tests/             test dell'app (Vitest) e, in tests/sql, delle migrazioni su Postgres (PGlite)
   App.vue
   main.js
 vite.config.js     configurazione Vite e PWA
@@ -45,6 +52,13 @@ L'app è **offline-first**:
 - **Dati di prima degli account**: al primo accesso l'app chiede se caricarli nell'account. Restano sul telefono finché il server non conferma il caricamento; se rifiuti, puoi farlo più tardi da **Impostazioni → Sincronizzazione**.
 - **Backup**: **Impostazioni → Esporta backup** crea un file JSON con le foto in base64; l'importazione sostituisce i desideri anche nell'account.
 
+## Amici
+
+- Ogni utente può vedere, **in sola lettura**, la lista dei desideri dei propri amici (solo quelli ancora da comprare).
+- Si diventa amici con una **richiesta** (ricerca per nome utente in **Amici → Aggiungi amico**, l'altra persona la accetta) oppure con un **link d'invito** (`/invito/CODICE`, valido per una persona e per 7 giorni, condiviso con il foglio di condivisione di iOS).
+- Ogni desiderio ha l'interruttore **Visibile agli amici** (attivo di default). Quelli privati mostrano un lucchetto nella card e non sono leggibili dagli amici, foto comprese: lo garantisce la Row Level Security di Supabase, non solo l'app.
+- Le liste degli amici **non** entrano nella sincronizzazione dei propri desideri: si caricano online quando si apre la pagina (e con il gesto "trascina per aggiornare"). L'ultima versione resta in una cache (localStorage per i dati, Cache del browser per le foto) e si vede anche offline, con l'avviso "Offline, dati non aggiornati". Uscendo dall'account la cache viene cancellata.
+
 ## Configurare Supabase
 
 1. Crea un progetto su [supabase.com](https://supabase.com) (una regione europea, es. Frankfurt).
@@ -52,9 +66,15 @@ L'app è **offline-first**:
    - `profiles` (creato in automatico alla registrazione, con il nome utente)
    - `wishes` con `user_id`, `updated_at`, `deleted_at` e gli indici
    - il bucket privato `wish-photos`
-   - la Row Level Security: ognuno legge e scrive solo i propri dati e le proprie foto. Tutte le letture passano dalla funzione `public.can_view_user()`: per la fase "amici" basta estendere quella.
+   - la Row Level Security: ognuno legge e scrive solo i propri dati e le proprie foto.
 
-   Lo script si può rieseguire senza problemi.
+   Poi, in una nuova query, incolla ed esegui `supabase/migrations/002_friends.sql`, che aggiunge:
+   - `friendships` (richieste e amicizie) e `friend_invites` (link d'invito)
+   - la colonna `wishes.visible_to_friends`
+   - le regole di visibilità: gli amici leggono solo i desideri visibili e non eliminati e le loro foto, mai in scrittura; chi ha solo una richiesta in attesa non vede niente
+   - le funzioni `search_profiles`, `list_friendships`, `create_invite` e `accept_invite`
+
+   Entrambi gli script si possono rieseguire senza problemi.
 3. **Authentication → Sign In / Providers → Email**: lascia attivo il provider Email e **disattiva "Confirm email"**, così dopo la registrazione si entra subito. Nella stessa pagina imposta la lunghezza minima della password a **8**.
 4. **Project Settings → API Keys**: copia la chiave **publishable** (`sb_publishable_…`). L'URL del progetto è in **Project Settings → Data API** (`https://….supabase.co`).
    > Non usare mai la chiave **secret** / **service_role**: finirebbe nel codice dell'app e darebbe accesso a tutti i dati. L'app si rifiuta di partire con una chiave segreta.
@@ -85,6 +105,15 @@ npm run preview
 ```
 
 Nota: su iPhone il service worker funziona solo in HTTPS (o su `localhost`). Per provare l'installazione vera e propria conviene fare il deploy su Netlify.
+
+### Test
+
+```bash
+npm test
+```
+
+- `tests/*.test.js`: sincronizzazione, foto e amici, con IndexedDB e Supabase simulati.
+- `tests/sql/*.test.js`: le migrazioni SQL eseguite su un vero Postgres in memoria (PGlite), con ruoli, `auth.uid()` e Storage simulati come in Supabase: chi vede cosa, richieste, inviti, ricerca profili.
 
 ## Icone
 

@@ -144,6 +144,7 @@ function toRow(r, uid, fotoPath, fotoRemoteVersion) {
     data_acquisto: r.dataAcquisto,
     updated_at: r.updatedAt,
     deleted_at: r.deletedAt,
+    visible_to_friends: r.visibleToFriends !== false,
   }
 }
 
@@ -162,6 +163,7 @@ function fromRow(row, local) {
     stato: row.stato,
     dataAggiunta: iso(row.data_aggiunta),
     dataAcquisto: iso(row.data_acquisto),
+    visibleToFriends: row.visible_to_friends !== false,
     userId: row.user_id,
     updatedAt: iso(row.updated_at),
     deletedAt: iso(row.deleted_at),

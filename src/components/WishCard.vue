@@ -1,6 +1,7 @@
 <script setup>
 import WishPhoto from './WishPhoto.vue'
 import PriorityDot from './PriorityDot.vue'
+import AppIcon from './AppIcon.vue'
 import { formatPrice, formatDate } from '@/utils/format'
 
 defineProps({
@@ -8,20 +9,29 @@ defineProps({
   showPurchaseDate: { type: Boolean, default: false },
   index: { type: Number, default: 0 },
   animate: { type: Boolean, default: false },
+  // Destinazione del tocco (per i desideri degli amici è un'altra pagina)
+  to: { type: String, default: null },
 })
 </script>
 
 <template>
   <article class="wish-card" :class="{ animate }" :style="{ '--i': Math.min(index, 12) }">
-    <RouterLink :to="`/desiderio/${wish.id}`" class="main">
+    <RouterLink :to="to ?? `/desiderio/${wish.id}`" class="main">
       <WishPhoto :blob="wish.foto" :name="wish.nome" :category="wish.categoria" class="photo" />
       <div class="body">
         <h3 class="name">{{ wish.nome }}</h3>
         <div class="meta">
           <span v-if="wish.prezzo != null" class="price">{{ formatPrice(wish.prezzo) }}</span>
           <span v-else class="no-price">—</span>
-          <!-- Solo la priorità alta viene evidenziata -->
-          <PriorityDot v-if="!showPurchaseDate && wish.priorita === 'alta'" level="alta" />
+          <span class="badges">
+            <!-- Privato: non visibile agli amici -->
+            <span v-if="wish.visibleToFriends === false" class="lock" title="Solo per te">
+              <AppIcon name="lock" :size="14" :stroke-width="2.2" />
+              <span class="visually-hidden">Privato, non visibile agli amici</span>
+            </span>
+            <!-- Solo la priorità alta viene evidenziata -->
+            <PriorityDot v-if="!showPurchaseDate && wish.priorita === 'alta'" level="alta" />
+          </span>
         </div>
         <p v-if="showPurchaseDate" class="date">{{ formatDate(wish.dataAcquisto) }}</p>
       </div>
@@ -104,6 +114,17 @@ defineProps({
 }
 
 .no-price {
+  color: var(--color-text-3);
+}
+
+.badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lock {
+  display: inline-flex;
   color: var(--color-text-3);
 }
 

@@ -47,6 +47,8 @@ function normalizeDomain(data) {
     stato: bought ? STATES.BOUGHT : STATES.WANTED,
     dataAggiunta: data.dataAggiunta || now(),
     dataAcquisto: bought ? data.dataAcquisto || now() : null,
+    // Se false, il desiderio lo vede solo il proprietario (non gli amici)
+    visibleToFriends: data.visibleToFriends !== false,
   }
 }
 
@@ -138,6 +140,7 @@ async function exportBackup() {
       stato: w.stato,
       dataAggiunta: w.dataAggiunta,
       dataAcquisto: w.dataAcquisto,
+      visibileAgliAmici: w.visibleToFriends !== false,
     })),
   )
   const json = JSON.stringify(
@@ -167,6 +170,7 @@ async function parseBackup(file) {
         id: typeof x.id === 'string' && x.id ? x.id : uuid(),
         ...normalizeDomain({
           ...x,
+          visibleToFriends: x.visibileAgliAmici ?? x.visibleToFriends,
           foto:
             typeof x.foto === 'string' && x.foto.startsWith('data:image/')
               ? await dataURLToBlob(x.foto)

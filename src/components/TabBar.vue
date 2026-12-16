@@ -1,14 +1,19 @@
 <script setup>
 import { useRoute } from 'vue-router'
 import AppIcon from './AppIcon.vue'
+import { useFriends } from '@/composables/useFriends'
 
 const route = useRoute()
+const { incomingCount } = useFriends()
 
 const tabs = [
   { key: 'lista', to: '/', label: 'Lista', icon: 'heart' },
+  { key: 'amici', to: '/amici', label: 'Amici', icon: 'users' },
   { key: 'storico', to: '/storico', label: 'Storico', icon: 'bag' },
   { key: 'impostazioni', to: '/impostazioni', label: 'Impostazioni', icon: 'settings' },
 ]
+
+const badge = (key) => (key === 'amici' && incomingCount.value ? incomingCount.value : 0)
 </script>
 
 <template>
@@ -20,8 +25,14 @@ const tabs = [
       class="tab"
       :class="{ active: route.meta.tab === tab.key }"
       :aria-current="route.meta.tab === tab.key ? 'page' : undefined"
+      :aria-label="badge(tab.key) ? `${tab.label}, ${badge(tab.key)} richieste` : undefined"
     >
-      <AppIcon :name="tab.icon" :size="26" :stroke-width="1.6" />
+      <span class="icon">
+        <AppIcon :name="tab.icon" :size="26" :stroke-width="1.6" />
+        <span v-if="badge(tab.key)" class="badge" aria-hidden="true">
+          {{ badge(tab.key) > 9 ? '9+' : badge(tab.key) }}
+        </span>
+      </span>
       <span>{{ tab.label }}</span>
     </RouterLink>
   </nav>
@@ -61,5 +72,29 @@ const tabs = [
 
 .tab.active {
   color: var(--color-accent);
+}
+
+.icon {
+  position: relative;
+  display: flex;
+}
+
+/* Badge rosso con il numero di richieste in arrivo */
+.badge {
+  position: absolute;
+  top: -4px;
+  left: 16px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--color-bg);
 }
 </style>

@@ -1,6 +1,6 @@
 <script setup>
 defineProps({
-  illustration: { type: String, default: 'gift' }, // gift | search | bag
+  illustration: { type: String, default: 'gift' }, // gift | search | bag | friends | lock
   title: { type: String, required: true },
   text: { type: String, default: '' },
 })
@@ -25,6 +25,21 @@ defineProps({
         <circle cx="54" cy="54" r="20" class="fill" />
         <path d="M69 69l14 14" />
         <path d="M47 50c2-4 6-6 10-6" class="soft" />
+      </g>
+
+      <!-- Due persone -->
+      <g v-else-if="illustration === 'friends'" class="stroke">
+        <circle cx="72" cy="48" r="11" class="fill" />
+        <path d="M54 88v-4a18 18 0 0 1 36 0v4z" class="fill" />
+        <circle cx="48" cy="52" r="12" class="fill" />
+        <path d="M28 90v-4a20 20 0 0 1 40 0v4z" class="fill" />
+      </g>
+
+      <!-- Lucchetto -->
+      <g v-else-if="illustration === 'lock'" class="stroke">
+        <rect x="38" y="54" width="44" height="34" rx="7" class="fill" />
+        <path d="M47 54V45a13 13 0 0 1 26 0v9" />
+        <path d="M60 67v8" />
       </g>
 
       <!-- Borsa -->

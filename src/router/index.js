@@ -27,6 +27,40 @@ const router = createRouter({
       meta: { tab: 'lista', hideTabBar: true, modal: true },
     },
     {
+      path: '/amici',
+      name: 'friends',
+      component: () => import('@/views/FriendsView.vue'),
+      meta: { tab: 'amici' },
+    },
+    {
+      path: '/amici/aggiungi',
+      name: 'add-friend',
+      component: () => import('@/views/AddFriendView.vue'),
+      meta: { tab: 'amici', hideTabBar: true, modal: true },
+    },
+    {
+      path: '/amici/:friendId',
+      name: 'friend',
+      component: () => import('@/views/FriendProfileView.vue'),
+      props: true,
+      meta: { tab: 'amici' },
+    },
+    {
+      path: '/amici/:friendId/desiderio/:id',
+      name: 'friend-wish',
+      component: () => import('@/views/WishDetailView.vue'),
+      props: true,
+      meta: { tab: 'amici' },
+    },
+    {
+      // Link d'invito: serve l'accesso, poi accetta e porta al profilo dell'amico
+      path: '/invito/:code',
+      name: 'invite',
+      component: () => import('@/views/InviteView.vue'),
+      props: true,
+      meta: { hideTabBar: true },
+    },
+    {
       path: '/storico',
       name: 'history',
       component: () => import('@/views/HistoryView.vue'),
@@ -51,12 +85,20 @@ const router = createRouter({
   },
 })
 
-// Serve un account: senza utente collegato si va alla schermata di benvenuto
+/** Solo percorsi interni all'app (niente "//altro-sito"). */
+export function safeRedirect(value) {
+  return typeof value === 'string' && /^\/(?!\/)/.test(value) ? value : null
+}
+
+// Serve un account: senza utente collegato si va alla schermata di benvenuto,
+// ricordando dove si voleva andare (es. un link d'invito)
 router.beforeEach(async (to) => {
   const { user, init } = useAuth()
   await init()
-  if (!user.value && !to.meta.public) return { name: 'welcome' }
-  if (user.value && to.name === 'welcome') return { name: 'home' }
+  if (!user.value && !to.meta.public) {
+    return to.fullPath === '/' ? { name: 'welcome' } : { name: 'welcome', query: { redirect: to.fullPath } }
+  }
+  if (user.value && to.name === 'welcome') return safeRedirect(to.query.redirect) ?? { name: 'home' }
 })
 
 // Il form (modal) entra dal basso sopra la pagina e ci riscende quando si chiude

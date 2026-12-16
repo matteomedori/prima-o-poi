@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import AppIcon from './AppIcon.vue'
 
 const model = defineModel({ type: String, default: '' })
+defineProps({ placeholder: { type: String, default: 'Cerca' } })
 const input = ref(null)
 
 function clear() {
@@ -18,10 +19,13 @@ function clear() {
       ref="input"
       v-model="model"
       type="search"
-      placeholder="Cerca"
-      aria-label="Cerca"
+      :placeholder="placeholder"
+      :aria-label="placeholder"
       enterkeyhint="search"
       autocomplete="off"
+      autocapitalize="off"
+      autocorrect="off"
+      spellcheck="false"
     />
     <button v-if="model" type="button" class="clear" aria-label="Svuota ricerca" @click="clear">
       <span class="clear-circle"><AppIcon name="close" :size="10" :stroke-width="3" /></span>

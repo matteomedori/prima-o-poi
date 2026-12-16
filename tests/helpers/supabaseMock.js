@@ -7,6 +7,9 @@ export const server = {
   uid: null,
   offline: false,
   failUpload: new Map(), // percorso -> errore da restituire
+  friendships: new Map(), // id -> { id, requester_id, addressee_id, status }
+  rpc: {}, // nome funzione -> (params) => { data, error }
+  calls: [], // registro delle chiamate (tabella/funzione)
 }
 
 export const PHOTO_BUCKET = 'wish-photos'
@@ -37,9 +40,16 @@ class Query {
     this.filters = []
     this.rng = null
     this.up = null
+    this.ins = null
+    this.patch = null
+    this.del = false
   }
   select() { return this }
   eq(c, v) { this.filters.push((r) => r[c] === v); return this }
+  is(c, v) { this.filters.push((r) => (r[c] ?? null) === v); return this }
+  insert(rows) { this.ins = Array.isArray(rows) ? rows : [rows]; return this }
+  update(patch) { this.patch = patch; return this }
+  delete() { this.del = true; return this }
   gt(c, v) { this.filters.push((r) => Date.parse(r[c]) > Date.parse(v)); return this }
   order() { return this }
   range(a, b) { this.rng = [a, b]; return this }
@@ -50,6 +60,8 @@ class Query {
     const e = netError()
     if (e) return { data: null, error: e, status: 0 }
     if (this.table === 'profiles') return { data: { username: 'matteo', display_name: 'matteo' }, error: null, status: 200 }
+    server.calls.push({ table: this.table, op: this.ins ? 'insert' : this.patch ? 'update' : this.del ? 'delete' : this.up ? 'upsert' : 'select' })
+    if (this.table === 'friendships') return this.execFriendships()
     if (this.up) {
       serverUpsert(this.up)
       return { data: null, error: null, status: 201 }
@@ -59,6 +71,32 @@ class Query {
       .sort((a, b) => Date.parse(a.synced_at) - Date.parse(b.synced_at) || a.id.localeCompare(b.id))
     if (this.rng) rows = rows.slice(this.rng[0], this.rng[1] + 1)
     return { data: rows.map((r) => ({ ...r })), error: null, status: 200 }
+  }
+  // Regole essenziali delle policy di 002 (quelle vere sono verificate dai test SQL)
+  execFriendships() {
+    const mine = [...server.friendships.values()].filter((f) => [f.requester_id, f.addressee_id].includes(server.uid))
+    const matching = mine.filter((r) => this.filters.every((f) => f(r)))
+    if (this.ins) {
+      for (const row of this.ins) {
+        const pair = [server.uid, row.addressee_id].sort().join()
+        if ([...server.friendships.values()].some((f) => [f.requester_id, f.addressee_id].sort().join() === pair)) {
+          return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' }, status: 409 }
+        }
+        const id = crypto.randomUUID()
+        server.friendships.set(id, { id, requester_id: server.uid, addressee_id: row.addressee_id, status: 'pending' })
+      }
+      return { data: null, error: null, status: 201 }
+    }
+    if (this.patch) {
+      const ok = matching.filter((f) => f.addressee_id === server.uid && f.status === 'pending')
+      ok.forEach((f) => Object.assign(f, this.patch))
+      return { data: ok.map((f) => ({ id: f.id })), error: null, status: 200 }
+    }
+    if (this.del) {
+      matching.forEach((f) => server.friendships.delete(f.id))
+      return { data: null, error: null, status: 204 }
+    }
+    return { data: matching, error: null, status: 200 }
   }
 }
 
@@ -72,7 +110,13 @@ export const supabase = {
     signOut: async () => ({ error: null }),
   },
   from: (table) => new Query(table),
-  rpc: async () => ({ data: true, error: null }),
+  rpc: async (name, params) => {
+    server.calls.push({ rpc: name, params })
+    const e = netError()
+    if (e) return { data: null, error: e, status: 0 }
+    const handler = server.rpc[name]
+    return handler ? { error: null, status: 200, ...handler(params) } : { data: true, error: null, status: 200 }
+  },
   storage: {
     from: () => ({
       async upload(path, blob) {

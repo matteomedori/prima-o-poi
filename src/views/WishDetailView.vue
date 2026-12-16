@@ -5,6 +5,7 @@ import WishPhoto from '@/components/WishPhoto.vue'
 import PriorityDot from '@/components/PriorityDot.vue'
 import Celebration from '@/components/Celebration.vue'
 import { useWishes, STATES } from '@/composables/useWishes'
+import { useFriends } from '@/composables/useFriends'
 import { useGoBack } from '@/composables/useGoBack'
 import { useActionSheet } from '@/composables/useActionSheet'
 import { useScroll } from '@/composables/useScroll'
@@ -12,16 +13,29 @@ import { formatPrice, formatDate, toHref, hostname } from '@/utils/format'
 
 const props = defineProps({
   id: { type: String, required: true },
+  // Desiderio di un amico: sola lettura
+  friendId: { type: String, default: null },
 })
 
-const { loaded, getWish, deleteWish, markBought, restoreWish } = useWishes()
+const { loaded: ownLoaded, getWish, deleteWish, markBought, restoreWish } = useWishes()
+const { friendList, loadFriendWishes } = useFriends()
+
+const readonly = !!props.friendId
+const friendWishes = readonly ? friendList(props.friendId) : null
+// Aperto direttamente (es. da un link): la lista dell'amico va caricata
+if (readonly && !friendWishes.loaded) loadFriendWishes(props.friendId)
+const loaded = computed(() => (readonly ? friendWishes.loaded && !friendWishes.loading : ownLoaded.value))
 const goBack = useGoBack()
 const { confirm } = useActionSheet()
 const { y } = useScroll()
 
-const wish = computed(() => getWish(props.id))
+const wish = computed(() =>
+  readonly ? (friendWishes.wishes.find((w) => w.id === props.id) ?? null) : getWish(props.id),
+)
 const bought = computed(() => wish.value?.stato === STATES.BOUGHT)
-const listPath = computed(() => (bought.value ? '/storico' : '/'))
+const listPath = computed(() =>
+  readonly ? `/amici/${props.friendId}` : bought.value ? '/storico' : '/',
+)
 const href = computed(() => toHref(wish.value?.link))
 
 // La barra in alto diventa piena quando la foto hero è quasi uscita dallo schermo
@@ -68,7 +82,7 @@ async function onDelete() {
       </button>
       <span class="bar-title">{{ wish?.nome }}</span>
       <RouterLink
-        v-if="wish"
+        v-if="wish && !readonly"
         :to="`/desiderio/${id}/modifica`"
         class="round-btn"
         aria-label="Modifica"
@@ -115,7 +129,7 @@ async function onDelete() {
             <AppIcon name="external" :size="18" />
           </a>
           <button
-            v-else-if="!bought"
+            v-else-if="!bought && !readonly"
             type="button"
             class="btn btn-primary btn-block primary-action"
             @click="onMarkBought"
@@ -132,8 +146,8 @@ async function onDelete() {
             </div>
           </template>
 
-          <!-- Azioni secondarie -->
-          <div class="group actions">
+          <!-- Azioni secondarie (solo sui propri desideri) -->
+          <div v-if="!readonly" class="group actions">
             <button
               v-if="!bought && href"
               type="button"
@@ -162,7 +176,8 @@ async function onDelete() {
 
     <div v-else-if="loaded" class="not-found">
       <h1>Desiderio non trovato</h1>
-      <RouterLink to="/" class="btn btn-tinted btn-small">Torna alla lista</RouterLink>
+      <p v-if="readonly" class="not-found-text">Forse è stato comprato, eliminato o reso privato.</p>
+      <RouterLink :to="listPath" class="btn btn-tinted btn-small">Torna alla lista</RouterLink>
     </div>
 
     <Celebration v-if="celebrating" />
@@ -342,5 +357,9 @@ h1 {
 
 .not-found h1 {
   font-size: var(--fs-title);
+}
+
+.not-found-text {
+  color: var(--color-text-2);
 }
 </style>

@@ -2,13 +2,32 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 // Configurazione separata da vite.config.js: ai test non serve il plugin PWA.
+const alias = { '@': fileURLToPath(new URL('./src', import.meta.url)) }
+
 export default defineConfig({
-  resolve: {
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
-  },
+  resolve: { alias },
   test: {
-    environment: 'node',
-    setupFiles: ['./tests/setup.js'],
-    include: ['tests/**/*.test.js'],
+    projects: [
+      {
+        // App: composable eseguiti in Node con un browser e un Supabase finti
+        resolve: { alias },
+        test: {
+          name: 'app',
+          environment: 'node',
+          setupFiles: ['./tests/setup.js'],
+          include: ['tests/*.test.js'],
+        },
+      },
+      {
+        // Database: le migrazioni SQL su un Postgres in memoria (PGlite)
+        test: {
+          name: 'sql',
+          environment: 'node',
+          include: ['tests/sql/*.test.js'],
+          testTimeout: 30_000,
+          hookTimeout: 60_000,
+        },
+      },
+    ],
   },
 })

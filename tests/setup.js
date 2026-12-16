@@ -9,6 +9,10 @@ Object.defineProperty(globalThis, 'localStorage', {
     setItem: (k, v) => storage.set(k, String(v)),
     removeItem: (k) => storage.delete(k),
     clear: () => storage.clear(),
+    key: (i) => [...storage.keys()][i] ?? null,
+    get length() {
+      return storage.size
+    },
   },
 })
 
@@ -39,3 +43,5 @@ globalThis.createImageBitmap = async (blob) => {
   if (!blob.size || text.startsWith('NOTIMG')) throw new Error('The source image could not be decoded.')
   return { close() {} }
 }
+
+globalThis.location = { origin: 'https://prima-o-poi.test' }

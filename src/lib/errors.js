@@ -50,3 +50,24 @@ export function dbErrorMessage(e) {
   if (e?.code === '42501' || e?.code === 'PGRST301') return 'Non hai i permessi per questa operazione: prova a uscire e rientrare.'
   return GENERIC_MESSAGE
 }
+
+// Amici e inviti: codici restituiti dalle funzioni SQL (vedi 002_friends.sql)
+const FRIEND_MESSAGES = {
+  invite_not_found: 'Questo invito non esiste. Chiedi a chi te l’ha mandato un link nuovo.',
+  invite_used: 'Questo invito è già stato usato. Chiedi a chi te l’ha mandato un link nuovo.',
+  invite_expired: 'Questo invito è scaduto. Chiedi a chi te l’ha mandato un link nuovo.',
+  invite_own: 'Questo è un tuo invito: mandalo a un amico.',
+  too_many_invites: 'Hai troppi inviti in sospeso. Riprova tra qualche giorno.',
+  friendship_already_accepted: 'Siete già amici.',
+  not_authenticated: 'La sessione è scaduta: esci e accedi di nuovo.',
+}
+
+export function friendErrorMessage(e) {
+  if (isNetworkError(e)) return NETWORK_MESSAGE
+  const key = Object.keys(FRIEND_MESSAGES).find((k) => (e?.message ?? '').includes(k))
+  if (key) return FRIEND_MESSAGES[key]
+  if (e?.code === '23505') return 'Tra voi c’è già una richiesta di amicizia.'
+  if (e?.code === '23503') return 'Questo utente non esiste più.'
+  if (e?.code === '42501' || e?.code === 'PGRST301') return 'Operazione non permessa.'
+  return GENERIC_MESSAGE
+}

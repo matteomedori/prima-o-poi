@@ -26,6 +26,7 @@ const form = reactive({
   priorita: 'media',
   note: '',
   foto: null,
+  visibleToFriends: true,
 })
 const errors = reactive({ prezzo: '' })
 const notFound = ref(false)
@@ -54,6 +55,7 @@ watch(
       priorita: wish.priorita,
       note: wish.note,
       foto: wish.foto,
+      visibleToFriends: wish.visibleToFriends !== false,
     })
   },
   { immediate: true },
@@ -264,6 +266,21 @@ async function save() {
             aria-label="Note"
           />
         </div>
+
+        <h2 class="group-header">Amici</h2>
+        <div class="group">
+          <label class="group-row">
+            <span class="row-label">Visibile agli amici</span>
+            <input v-model="form.visibleToFriends" type="checkbox" role="switch" class="switch" />
+          </label>
+        </div>
+        <p class="group-footer">
+          {{
+            form.visibleToFriends
+              ? 'I tuoi amici lo vedono nella tua lista, ma non possono modificarlo.'
+              : 'Solo tu puoi vedere questo desiderio.'
+          }}
+        </p>
 
         <p v-if="saveError" class="error-text pad">{{ saveError }}</p>
 

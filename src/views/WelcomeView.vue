@@ -1,14 +1,19 @@
 <script setup>
 import { ref, reactive, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
+import { safeRedirect } from '@/router'
 import PasswordField from '@/components/PasswordField.vue'
 import { useAuth, USERNAME_RULE, normalizeUsername } from '@/composables/useAuth'
 import { useSync } from '@/composables/useSync'
 
 const router = useRouter()
+const route = useRoute()
+// Arrivati da un link d'invito: dopo l'accesso si torna lì
+const redirect = safeRedirect(route.query.redirect)
+const invited = !!redirect?.startsWith('/invito/')
 const { signIn, signUp, isConfigured, configError } = useAuth()
 
-const mode = ref('login') // login | signup
+const mode = ref(invited ? 'signup' : 'login') // login | signup
 const isSignup = computed(() => mode.value === 'signup')
 
 const form = reactive({ email: '', password: '', username: '' })
@@ -37,7 +42,7 @@ async function submit() {
   try {
     if (isSignup.value) await signUp({ ...form })
     else await signIn({ email: form.email, password: form.password })
-    router.replace({ name: 'home' })
+    router.replace(redirect ?? { name: 'home' })
   } catch (e) {
     errorMessage.value = e.message
   } finally {
@@ -75,6 +80,9 @@ async function submit() {
       </button>
     </div>
 
+    <p v-if="invited" class="notice invited">
+      Hai ricevuto un invito: crea un account (o accedi) per diventare amici.
+    </p>
     <p v-if="!isConfigured" class="notice error-text">{{ configError }}</p>
     <p v-else-if="!online" class="notice">
       Sei offline: per accedere o creare un account serve la connessione.
@@ -181,6 +189,15 @@ h1 {
   margin: 0 4px 16px;
   font-size: var(--fs-small);
   color: var(--color-text-2);
+}
+
+.notice.invited {
+  padding: 12px 14px;
+  margin: 0 0 16px;
+  border-radius: var(--radius-control);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  font-size: 15px;
 }
 
 .row-label {
