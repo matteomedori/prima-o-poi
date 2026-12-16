@@ -25,13 +25,13 @@ src/
   lib/             client Supabase, archivio locale IndexedDB, cache foto amici, messaggi di errore
   router/          rotte: /, /nuovo, /desiderio/:id, /desiderio/:id/modifica, /amici,
                    /amici/aggiungi, /amici/:friendId, /amici/:friendId/desiderio/:id,
-                   /invito/:code, /storico, /impostazioni
+                   /invito/:code, /installa, /storico, /impostazioni
   utils/           formattazione, ridimensionamento foto, generazione id
   views/           WelcomeView, HomeView, WishFormView, WishDetailView, HistoryView, SettingsView,
-                   FriendsView, AddFriendView, FriendProfileView, InviteView
+                   FriendsView, AddFriendView, FriendProfileView, InviteView, InstallView
 supabase/
-  migrations/      001_init.sql (tabelle, RLS, Storage), 002_friends.sql (amici e inviti):
-                   da eseguire in ordine in Supabase
+  migrations/      001_init.sql (tabelle, RLS, Storage), 002_friends.sql (amici e inviti),
+                   003_invite_preview.sql (anteprima dell'invito): da eseguire in ordine in Supabase
 tests/             test dell'app (Vitest) e, in tests/sql, delle migrazioni su Postgres (PGlite)
   App.vue
   main.js
@@ -56,6 +56,9 @@ L'app è **offline-first**:
 
 - Ogni utente può vedere, **in sola lettura**, la lista dei desideri dei propri amici (solo quelli ancora da comprare).
 - Si diventa amici con una **richiesta** (ricerca per nome utente in **Amici → Aggiungi amico**, l'altra persona la accetta) oppure con un **link d'invito** (`/invito/CODICE`, valido per una persona e per 7 giorni, condiviso con il foglio di condivisione di iOS).
+- Chi apre il link d'invito senza aver fatto l'accesso (di solito in Safari, non nell'app installata) vede prima un'anteprima con il nome di chi l'ha invitato, poi crea l'account o accede e l'invito viene accettato. Se il link è scaduto o già usato lo dice chiaramente.
+- Dopo l'accettazione, se la pagina non è l'app installata, spiega come installarla: Condividi → Aggiungi a schermata Home su iPhone/iPad in Safari; "apri in Safari" con il pulsante Copia link (che porta a `/installa`) negli altri browser su iPhone; il pulsante **Installa app** (o il menu ⋮) su Android; "Continua nel browser" sul computer. Nell'app installata porta direttamente al profilo dell'amico.
+- Al primo accesso nell'app installata, chi ha già degli amici vede l'avviso "Hai già N amici" e arriva sulla tab Amici.
 - Ogni desiderio ha l'interruttore **Visibile agli amici** (attivo di default). Quelli privati mostrano un lucchetto nella card e non sono leggibili dagli amici, foto comprese: lo garantisce la Row Level Security di Supabase, non solo l'app.
 - Le liste degli amici **non** entrano nella sincronizzazione dei propri desideri: si caricano online quando si apre la pagina (e con il gesto "trascina per aggiornare"). L'ultima versione resta in una cache (localStorage per i dati, Cache del browser per le foto) e si vede anche offline, con l'avviso "Offline, dati non aggiornati". Uscendo dall'account la cache viene cancellata.
 
@@ -74,7 +77,9 @@ L'app è **offline-first**:
    - le regole di visibilità: gli amici leggono solo i desideri visibili e non eliminati e le loro foto, mai in scrittura; chi ha solo una richiesta in attesa non vede niente
    - le funzioni `search_profiles`, `list_friendships`, `create_invite` e `accept_invite`
 
-   Entrambi gli script si possono rieseguire senza problemi.
+   Infine, in un'altra query, esegui `supabase/migrations/003_invite_preview.sql`: aggiunge `get_invite_preview`, l'unica funzione usabile senza login, che dato il codice di un invito restituisce solo nome utente e nome visualizzato di chi invita e lo stato dell'invito (valido, usato, scaduto, inesistente).
+
+   Tutti gli script si possono rieseguire senza problemi.
 3. **Authentication → Sign In / Providers → Email**: lascia attivo il provider Email e **disattiva "Confirm email"**, così dopo la registrazione si entra subito. Nella stessa pagina imposta la lunghezza minima della password a **8**.
 4. **Project Settings → API Keys**: copia la chiave **publishable** (`sb_publishable_…`). L'URL del progetto è in **Project Settings → Data API** (`https://….supabase.co`).
    > Non usare mai la chiave **secret** / **service_role**: finirebbe nel codice dell'app e darebbe accesso a tutti i dati. L'app si rifiuta di partire con una chiave segreta.

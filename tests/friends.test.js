@@ -266,6 +266,39 @@ describe('inviti', () => {
       await expect(Fr.acceptInvite('c'.repeat(32))).rejects.toThrow(re)
     }
   })
+
+  it('anteprima dell’invito: chi invita e stato, con il codice ripulito', async () => {
+    const previews = {
+      ['d'.repeat(32)]: { username: 'matteo', display_name: 'Matteo', status: 'valid' },
+      ['e'.repeat(32)]: { username: 'matteo', display_name: null, status: 'used' },
+    }
+    server.rpc.get_invite_preview = ({ p_code }) => ({
+      data: [previews[p_code] ?? { username: null, display_name: null, status: 'not_found' }],
+    })
+    expect(await Fr.getInvitePreview(` ${'D'.repeat(32)} `)).toEqual({
+      status: 'valid',
+      username: 'matteo',
+      displayName: 'Matteo',
+    })
+    expect(await Fr.getInvitePreview('e'.repeat(32))).toMatchObject({ status: 'used', displayName: 'matteo' })
+    expect(await Fr.getInvitePreview('zzz')).toEqual({ status: 'not_found', username: null, displayName: null })
+    // risposta inattesa: trattata come invito inesistente
+    server.rpc.get_invite_preview = () => ({ data: [] })
+    expect((await Fr.getInvitePreview('d'.repeat(32))).status).toBe('not_found')
+  })
+
+  it('anteprima offline: messaggio comprensibile', async () => {
+    network.online = false
+    await expect(Fr.getInvitePreview('d'.repeat(32))).rejects.toThrow(/connessione|offline/i)
+    network.online = true
+  })
+
+  it('primo accesso nell’app installata: dice quanti amici ci sono, una volta sola', async () => {
+    const n = Fr.friends.value.length
+    expect(n).toBeGreaterThan(0)
+    expect(await Fr.friendsOnFirstAppLogin()).toBe(n)
+    expect(await Fr.friendsOnFirstAppLogin()).toBe(0)
+  })
 })
 
 describe('rimozione e uscita', () => {

@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TabBar from '@/components/TabBar.vue'
 import ActionSheet from '@/components/ActionSheet.vue'
+import AppToast from '@/components/AppToast.vue'
 import { useActionSheet } from '@/composables/useActionSheet'
 import { useAuth } from '@/composables/useAuth'
 import { useSync } from '@/composables/useSync'
@@ -70,6 +71,7 @@ watch(
     </RouterView>
     <TabBar v-if="showTabBar" />
     <ActionSheet />
+    <AppToast />
   </div>
 </template>
 

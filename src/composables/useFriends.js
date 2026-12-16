@@ -379,6 +379,48 @@ async function acceptInvite(code) {
   return { friendId: row.friend_id, username: row.username, displayName: row.display_name || row.username }
 }
 
+/**
+ * Anteprima di un invito, anche senza aver fatto l'accesso:
+ * chi invita e se l'invito è ancora valido.
+ * status: 'valid' | 'used' | 'expired' | 'not_found'
+ */
+async function getInvitePreview(code) {
+  requireOnline()
+  let row
+  try {
+    ;[row] = await rpc('get_invite_preview', { p_code: (code ?? '').trim().toLowerCase() })
+  } catch (e) {
+    throw friendly(e)
+  }
+  const status = ['valid', 'used', 'expired'].includes(row?.status) ? row.status : 'not_found'
+  return {
+    status,
+    username: row?.username ?? null,
+    displayName: row?.display_name || row?.username || null,
+  }
+}
+
+/* ---------- Primo accesso nell'app installata ---------- */
+
+const welcomedKey = (uid) => `pop:pwa-welcomed:${uid}`
+
+/**
+ * Al primo accesso nell'app installata restituisce quanti amici ha già l'utente
+ * (di solito li ha appena aggiunti da un invito aperto in Safari).
+ * Le volte successive restituisce 0.
+ */
+async function friendsOnFirstAppLogin() {
+  const uid = userId.value
+  if (!uid || localStorage.getItem(welcomedKey(uid))) return 0
+  writeCache(welcomedKey(uid), true)
+  try {
+    await refresh()
+  } catch {
+    return 0
+  }
+  return userId.value === uid ? friends.value.length : 0
+}
+
 /* ---------- Avvio e uscita ---------- */
 
 function clearAll(uid) {
@@ -449,6 +491,8 @@ export function useFriends() {
     getInviteLink,
     markInviteShared,
     acceptInvite,
+    getInvitePreview,
+    friendsOnFirstAppLogin,
     start,
   }
 }

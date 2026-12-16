@@ -5,6 +5,9 @@ import { safeRedirect } from '@/router'
 import PasswordField from '@/components/PasswordField.vue'
 import { useAuth, USERNAME_RULE, normalizeUsername } from '@/composables/useAuth'
 import { useSync } from '@/composables/useSync'
+import { useFriends } from '@/composables/useFriends'
+import { useToast } from '@/composables/useToast'
+import { isStandalone } from '@/lib/platform'
 
 const router = useRouter()
 const route = useRoute()
@@ -13,13 +16,30 @@ const redirect = safeRedirect(route.query.redirect)
 const invited = !!redirect?.startsWith('/invito/')
 const { signIn, signUp, isConfigured, configError } = useAuth()
 
-const mode = ref(invited ? 'signup' : 'login') // login | signup
+// Dalla pagina d'invito si arriva con ?mode=signup (Crea account) o ?mode=login (Ho già un account)
+const requestedMode = ['login', 'signup'].includes(route.query.mode) ? route.query.mode : null
+const mode = ref(requestedMode ?? (invited ? 'signup' : 'login')) // login | signup
 const isSignup = computed(() => mode.value === 'signup')
 
 const form = reactive({ email: '', password: '', username: '' })
 const busy = ref(false)
 const errorMessage = ref('')
 const { online } = useSync()
+const { friendsOnFirstAppLogin } = useFriends()
+const { showToast } = useToast()
+
+/**
+ * Primo accesso nell'app installata: chi ha accettato un invito in Safari
+ * ritrova subito i suoi amici.
+ */
+async function welcomeToInstalledApp() {
+  if (redirect || !isStandalone()) return false
+  const count = await friendsOnFirstAppLogin()
+  if (!count) return false
+  showToast(count === 1 ? 'Hai già 1 amico' : `Hai già ${count} amici`)
+  router.replace({ name: 'friends' })
+  return true
+}
 
 const canSubmit = computed(
   () =>
@@ -42,6 +62,7 @@ async function submit() {
   try {
     if (isSignup.value) await signUp({ ...form })
     else await signIn({ email: form.email, password: form.password })
+    if (await welcomeToInstalledApp()) return
     router.replace(redirect ?? { name: 'home' })
   } catch (e) {
     errorMessage.value = e.message
@@ -81,7 +102,7 @@ async function submit() {
     </div>
 
     <p v-if="invited" class="notice invited">
-      Hai ricevuto un invito: crea un account (o accedi) per diventare amici.
+      Hai ricevuto un invito: {{ isSignup ? 'crea un account' : 'accedi' }} per diventare amici.
     </p>
     <p v-if="!isConfigured" class="notice error-text">{{ configError }}</p>
     <p v-else-if="!online" class="notice">

@@ -53,12 +53,20 @@ const router = createRouter({
       meta: { tab: 'amici' },
     },
     {
-      // Link d'invito: serve l'accesso, poi accetta e porta al profilo dell'amico
+      // Link d'invito: pubblico per mostrare l'anteprima prima dell'accesso;
+      // l'accettazione richiede l'accesso (la pagina manda alla schermata di benvenuto)
       path: '/invito/:code',
       name: 'invite',
       component: () => import('@/views/InviteView.vue'),
       props: true,
-      meta: { hideTabBar: true },
+      meta: { public: true, hideTabBar: true },
+    },
+    {
+      // Istruzioni per installare l'app (link da aprire in Safari)
+      path: '/installa',
+      name: 'install',
+      component: () => import('@/views/InstallView.vue'),
+      meta: { public: true, hideTabBar: true },
     },
     {
       path: '/storico',

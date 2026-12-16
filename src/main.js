@@ -5,7 +5,11 @@ import { useWishes } from './composables/useWishes'
 import { useAuth } from './composables/useAuth'
 import { useSync } from './composables/useSync'
 import { useFriends } from './composables/useFriends'
+import { listenForInstallPrompt } from './lib/platform'
 import './assets/main.css'
+
+// Android/desktop: l'evento d'installazione arriva presto, va preso subito
+listenForInstallPrompt()
 
 // Chiede al browser di non cancellare i dati salvati in caso di poco spazio
 navigator.storage?.persist?.().catch(() => {})

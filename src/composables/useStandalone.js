@@ -1,4 +1,5 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { isStandalone as detectStandalone } from '@/lib/platform'
 
 /**
  * Indica se l'app gira come PWA installata (aperta dalla schermata Home)
@@ -9,7 +10,7 @@ export function useStandalone() {
   const media = window.matchMedia('(display-mode: standalone)')
 
   const update = () => {
-    isStandalone.value = media.matches || window.navigator.standalone === true
+    isStandalone.value = detectStandalone()
   }
 
   onMounted(() => {

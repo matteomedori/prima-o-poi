@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 const migration = (name) =>
   readFileSync(fileURLToPath(new URL(`../../supabase/migrations/${name}`, import.meta.url)), 'utf8')
 
-export const MIGRATIONS = ['001_init.sql', '002_friends.sql']
+export const MIGRATIONS = ['001_init.sql', '002_friends.sql', '003_invite_preview.sql']
 
 export async function createDb() {
   const db = new PGlite()
