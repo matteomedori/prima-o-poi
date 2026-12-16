@@ -1,0 +1,49 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # Vite 8 richiede Node 20.19+ o 22.12+
+  NODE_VERSION = "22"
+
+# ---------------------------------------------------------------
+# Redirect SPA: ogni route del router (es. /storico, /desiderio/123)
+# viene servita da index.html. Senza "force", i file che esistono
+# davvero (asset, icone, sw.js) vengono serviti normalmente.
+# ---------------------------------------------------------------
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# ---------------------------------------------------------------
+# Cache
+# ---------------------------------------------------------------
+
+# Asset con hash nel nome (es. index-BC-8U5N9.js): non cambiano mai.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# Service worker: sempre ricontrollato, altrimenti gli aggiornamenti non arrivano.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
+[[headers]]
+  for = "/registerSW.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"

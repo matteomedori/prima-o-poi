@@ -1,0 +1,493 @@
+/* =========================================================
+   Design system — "vetrina personale"
+   ========================================================= */
+
+:root {
+  /* Colori */
+  --color-bg: #f7f5f2;
+  --color-surface: #ffffff;
+  --color-fill: #efebe6; /* campi, pulsanti secondari */
+  --color-pressed: rgba(60, 40, 20, 0.06);
+  --color-bar: rgba(247, 245, 242, 0.78);
+  --color-text: #1c1c1e;
+  --color-text-2: #6f6a65;
+  --color-text-3: #a8a29c;
+  --color-separator: rgba(60, 50, 40, 0.13);
+
+  --color-accent: #ff6b5b;
+  --color-accent-soft: rgba(255, 107, 91, 0.14);
+  /* Accento per superfici piene con testo: contrasto >= 4.5:1 */
+  --color-accent-strong: #d14432;
+  --color-on-accent-strong: #ffffff;
+  --color-amber: #f5a524;
+  --color-gray: #a1a1a6;
+  --color-danger: #ff3b30;
+  --color-success: #34c759;
+
+  /* Ombre: solo nel tema chiaro */
+  --shadow-card: 0 1px 2px rgba(60, 40, 20, 0.05), 0 8px 24px rgba(60, 40, 20, 0.07);
+  --shadow-float: 0 8px 24px rgba(255, 107, 91, 0.35), 0 2px 6px rgba(60, 40, 20, 0.12);
+  --shadow-sheet: 0 -8px 40px rgba(60, 40, 20, 0.12);
+
+  /* Tipografia */
+  --fs-large: 34px;
+  --fs-title: 20px;
+  --fs-body: 16px;
+  --fs-small: 13px;
+
+  /* Raggi */
+  --radius-card: 20px;
+  --radius-control: 12px;
+  --radius-pill: 999px;
+
+  /* Misure */
+  --header-h: 44px;
+  --tabbar-h: 52px;
+  --fab-size: 60px;
+  --fab-gap: 16px; /* distanza del pulsante + dalla tab bar */
+  --gutter: 16px;
+  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Safe area dell'iPhone (notch, Dynamic Island, home indicator) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  color-scheme: light dark;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto,
+    sans-serif;
+  font-size: var(--fs-body);
+  line-height: 1.4;
+  color: var(--color-text);
+  background: var(--color-bg);
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0e0e10;
+    --color-surface: #1c1c1f;
+    --color-fill: #2a2a2e;
+    --color-pressed: rgba(255, 255, 255, 0.06);
+    --color-bar: rgba(14, 14, 16, 0.74);
+    --color-text: #f5f5f7;
+    --color-text-2: #9a9a9f;
+    --color-text-3: #5e5e63;
+    --color-separator: rgba(255, 255, 255, 0.1);
+
+    --color-accent-soft: rgba(255, 107, 91, 0.18);
+    --color-accent-strong: #ff6b5b;
+    --color-on-accent-strong: #1a0b09;
+    --color-gray: #8e8e93;
+    --color-danger: #ff453a;
+    --color-success: #30d158;
+
+    --shadow-card: none;
+    --shadow-float: none;
+    --shadow-sheet: none;
+  }
+}
+
+/* ---------- Base ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--color-bg);
+}
+
+body {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+#app {
+  min-height: 100dvh;
+}
+
+a {
+  color: var(--color-accent);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+/* Su iOS i campi con font < 16px causano lo zoom automatico */
+input,
+textarea,
+select,
+button {
+  font: inherit;
+  font-size: max(16px, 1em);
+  color: inherit;
+}
+
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-decoration {
+  -webkit-appearance: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.view {
+  min-height: 100dvh;
+}
+
+.content {
+  padding: 0 calc(var(--gutter) + var(--safe-right)) 24px calc(var(--gutter) + var(--safe-left));
+}
+
+.error-text {
+  color: var(--color-danger);
+  font-size: var(--fs-small);
+}
+
+.success-text {
+  color: var(--color-success);
+  font-size: var(--fs-small);
+}
+
+/* ---------- Pulsanti ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-fill);
+  color: var(--color-text);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn:disabled,
+.btn.disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.btn-primary {
+  background: var(--color-accent-strong);
+  color: var(--color-on-accent-strong);
+  box-shadow: var(--shadow-float);
+}
+
+.btn-tinted {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.btn-small {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 15px;
+}
+
+.btn-block {
+  width: 100%;
+}
+
+/* Pulsante tondo con sola icona */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-fill);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.icon-btn:active {
+  transform: scale(0.92);
+}
+
+/* Pulsante testuale da barra di navigazione */
+.bar-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font-size: 17px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bar-btn.strong {
+  font-weight: 600;
+}
+
+.bar-btn:disabled {
+  color: var(--color-text-3);
+}
+
+/* ---------- Chip ---------- */
+
+.chip {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 0.5px var(--color-separator);
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+/* area di tocco di 44px anche se il chip è alto 36px */
+.chip::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.chip:active {
+  transform: scale(0.95);
+}
+
+.chip.active {
+  background: var(--color-accent-strong);
+  color: var(--color-on-accent-strong);
+  box-shadow: none;
+}
+
+/* ---------- Gruppi stile Impostazioni iOS ---------- */
+
+.group-header {
+  margin: 24px 16px 8px;
+  font-size: var(--fs-small);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-2);
+}
+
+.group-footer {
+  margin: 8px 16px 0;
+  font-size: var(--fs-small);
+  color: var(--color-text-2);
+}
+
+.group {
+  background: var(--color-surface);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+
+.group-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-size: var(--fs-body);
+  text-align: left;
+  text-decoration: none;
+}
+
+/* separatore sottile, rientrato a sinistra come in iOS */
+.group-row + .group-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 0;
+  height: 0.5px;
+  background: var(--color-separator);
+}
+
+.group-row.with-icon + .group-row.with-icon::before {
+  left: 56px;
+}
+
+button.group-row,
+a.group-row,
+label.group-row {
+  cursor: pointer;
+}
+
+button.group-row:active,
+a.group-row:active,
+label.group-row:active {
+  background: var(--color-pressed);
+}
+
+.group-row .row-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.group-row .row-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.group-row .row-value {
+  color: var(--color-text-2);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.group-row.danger {
+  color: var(--color-danger);
+}
+
+.group-row.danger .row-icon {
+  background: color-mix(in srgb, var(--color-danger) 14%, transparent);
+  color: var(--color-danger);
+}
+
+/* Campo senza bordi dentro una riga */
+.row-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-size: var(--fs-body);
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.row-input::placeholder,
+textarea::placeholder,
+input::placeholder {
+  color: var(--color-text-3);
+}
+
+/* ---------- Segmented control ---------- */
+
+.segmented {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-control);
+  background: var(--color-fill);
+}
+
+.segmented button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text-2);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* ---------- Transizioni tra pagine ---------- */
+/* Il form si apre come foglio dal basso sopra la pagina corrente */
+
+.sheet-up-enter-active {
+  transition: transform 0.45s var(--ease-out);
+}
+.sheet-up-enter-from {
+  transform: translateY(100%);
+}
+.sheet-up-leave-active {
+  transition: opacity 0.45s ease;
+}
+.sheet-up-leave-to {
+  opacity: 0.5;
+}
+
+.sheet-down-leave-active {
+  transition: transform 0.38s var(--ease-out);
+}
+.sheet-down-leave-to {
+  transform: translateY(100%);
+}
+.sheet-down-enter-active {
+  transition: opacity 0.38s ease;
+}
+.sheet-down-enter-from {
+  opacity: 0.5;
+}
+
+/* ---------- Movimento ridotto ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
