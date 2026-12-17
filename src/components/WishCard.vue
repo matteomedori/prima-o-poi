@@ -11,6 +11,9 @@ defineProps({
   animate: { type: Boolean, default: false },
   // Destinazione del tocco (per i desideri degli amici è un'altra pagina)
   to: { type: String, default: null },
+  // Solo nella lista di un amico: 'mine' (lo prendo io) | 'other' (prenotato da un altro).
+  // Le mie liste non lo passano mai: il proprietario non deve sapere dei regali.
+  reservation: { type: String, default: null },
 })
 </script>
 
@@ -18,6 +21,10 @@ defineProps({
   <article class="wish-card" :class="{ animate }" :style="{ '--i': Math.min(index, 12) }">
     <RouterLink :to="to ?? `/desiderio/${wish.id}`" class="main">
       <WishPhoto :blob="wish.foto" :name="wish.nome" :category="wish.categoria" class="photo" />
+      <span v-if="reservation" class="gift-badge" :class="reservation">
+        <span aria-hidden="true">🎁</span>
+        <span class="visually-hidden">{{ reservation === 'mine' ? 'Lo prendi tu' : 'Già prenotato' }}</span>
+      </span>
       <div class="body">
         <h3 class="name">{{ wish.nome }}</h3>
         <div class="meta">
@@ -70,6 +77,7 @@ defineProps({
 }
 
 .main {
+  position: relative;
   display: flex;
   flex-direction: column;
   color: inherit;
@@ -131,6 +139,28 @@ defineProps({
 .date {
   font-size: var(--fs-small);
   color: var(--color-text-2);
+}
+
+/* Regalo prenotato (solo nelle liste degli amici) */
+.gift-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.gift-badge.mine {
+  background: var(--color-accent);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 1px 4px rgba(0, 0, 0, 0.18);
 }
 
 .actions {

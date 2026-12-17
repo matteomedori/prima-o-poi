@@ -20,20 +20,21 @@ src/
                    CategoryChips, BottomSheet, ActionSheet, EmptyState, Celebration, AppIcon,
                    UserAvatar, AvatarCropper, InstallGuide, AppToast, PullToRefresh
   composables/     useWishes (dati), useAuth (account), useSync (sincronizzazione),
-                   useFriends (amici), useAvatar (immagine del profilo), useListFilters, useGoBack,
+                   useFriends (amici), useReservations (regali prenotati), useAvatar (immagine del
+                   profilo), useListFilters, useGoBack,
                    useStandalone, useScroll, useActionSheet, useToast
   lib/             client Supabase, archivi locali IndexedDB (desideri, avatar), cache foto e avatar
                    degli amici, messaggi di errore, piattaforma/installazione, badge di Netlify
   router/          rotte: /, /nuovo, /desiderio/:id, /desiderio/:id/modifica, /amici,
-                   /amici/aggiungi, /amici/:friendId, /amici/:friendId/desiderio/:id,
+                   /amici/aggiungi, /amici/regali, /amici/:friendId, /amici/:friendId/desiderio/:id,
                    /invito/:code, /installa, /storico, /impostazioni
   utils/           formattazione, ridimensionamento foto, generazione id
   views/           WelcomeView, HomeView, WishFormView, WishDetailView, HistoryView, SettingsView,
-                   FriendsView, AddFriendView, FriendProfileView, InviteView, InstallView
+                   FriendsView, AddFriendView, FriendProfileView, GiftsView, InviteView, InstallView
 supabase/
   migrations/      001_init.sql (tabelle, RLS, Storage), 002_friends.sql (amici e inviti),
                    003_invite_preview.sql (anteprima dell'invito), 004_avatars.sql (immagine del
-                   profilo): da eseguire in ordine in Supabase
+                   profilo), 005_reservations.sql (regali prenotati): da eseguire in ordine in Supabase
 tests/             test dell'app (Vitest); in tests/dom quelli sul DOM (happy-dom); in tests/sql
                    quelli delle migrazioni su Postgres (PGlite)
   App.vue
@@ -66,6 +67,29 @@ L'app è **offline-first**:
 - **Immagine del profilo** (Impostazioni, in cima: "Cambia foto" da fotocamera o galleria, "Rimuovi foto"). Dopo la scelta si apre un editor di ritaglio a schermo intero con una maschera circolare: un dito sposta la foto, due dita (o lo slider, o la rotellina del mouse, o le frecce e +/− da tastiera) la ingrandiscono, e la foto copre sempre tutto il cerchio. La foto viene prima girata nel verso giusto (orientamento EXIF) e ridotta a 2048 px sul lato lungo, così anche le foto da 12 MP restano leggere. Il risultato è un quadrato 512×512 JPEG (il cerchio è solo la guida). Con una foto già impostata, "Cambia foto" propone "Scegli nuova foto", "Modifica ritaglio" (riapre l'editor sulla foto di partenza, conservata solo su questo telefono) e "Rimuovi foto". Funziona come i desideri: si vede subito, resta sul telefono (IndexedDB, come ArrayBuffer) e viene caricata alla sincronizzazione nel bucket privato `avatars`. La vedono solo l'utente, i suoi amici e chi ha una richiesta di amicizia in corso con lui; gli altri (anche nella ricerca) vedono l'iniziale. Gli avatar degli amici restano in cache per l'uso offline e si riscaricano quando cambiano.
 - Le liste degli amici **non** entrano nella sincronizzazione dei propri desideri: si caricano online quando si apre la pagina (e con il gesto "trascina per aggiornare"). L'ultima versione resta in una cache (localStorage per i dati, Cache del browser per le foto) e si vede anche offline, con l'avviso "Offline, dati non aggiornati". Uscendo dall'account la cache viene cancellata.
 
+## Regali ("Lo prendo io")
+
+Regola fondamentale: **chi ha un desiderio non deve mai sapere se qualcuno l'ha prenotato**. Gli altri suoi amici invece lo vedono, così non lo regalano in due.
+
+- Nel dettaglio di un desiderio di un amico:
+  - se il desiderio è libero, c'è **Lo prendo io 🎁**, con una conferma che spiega chi lo vedrà;
+  - se l'ho prenotato io, c'è il badge "Lo prendi tu" con **Segna come comprato** (e "Non ancora comprato"), **Annulla prenotazione** e una **nota privata** che vede solo chi prenota;
+  - se l'ha prenotato un altro, c'è "Già prenotato da …", con nome e avatar se è anche mio amico, altrimenti "da un altro amico".
+- Nella griglia del profilo di un amico le card prenotate hanno un piccolo 🎁: corallo se lo prendo io, bianco se l'ha preso un altro.
+- **Amici → I miei regali** (`/amici/regali`):
+  - mostra i desideri che ho prenotato, raggruppati per amico, con lo stato (prenotato o comprato), il totale speso e quanto resta da comprare;
+  - se il proprietario compra o elimina un desiderio che avevo prenotato, il desiderio diventa "Non più disponibile" e si può rimuovere.
+- **Privacy sul server** (`005_reservations.sql`):
+  - la tabella `reservations` ha una prenotazione al massimo per desiderio (vincolo unico);
+  - le policy escludono sempre il proprietario del desiderio: non può leggerla né contarla, nemmeno con una join o con le funzioni `list_my_reservations`, `list_friend_reservations` e `can_reserve_wish`;
+  - la nota e l'id di chi prenota non si leggono dalla tabella: arrivano solo dalle funzioni, e solo a chi ne ha diritto;
+  - se un'amicizia viene rimossa, le prenotazioni tra le due persone vengono cancellate.
+- **Privacy nell'app**:
+  - la tabella `wishes` non cambia, quindi la sincronizzazione dei propri desideri non porta nulla delle prenotazioni;
+  - le schermate dei propri desideri non le caricano e non le mostrano;
+  - l'ultima versione resta in localStorage per l'uso offline e viene cancellata all'uscita dall'account;
+  - finché la migrazione 005 non è eseguita, tutto questo resta nascosto.
+
 ## Configurare Supabase
 
 1. Crea un progetto su [supabase.com](https://supabase.com) (una regione europea, es. Frankfurt).
@@ -84,6 +108,8 @@ L'app è **offline-first**:
    Infine, in un'altra query, esegui `supabase/migrations/003_invite_preview.sql`: aggiunge `get_invite_preview`, l'unica funzione usabile senza login, che dato il codice di un invito restituisce solo nome utente e nome visualizzato di chi invita e lo stato dell'invito (valido, usato, scaduto, inesistente).
 
    Poi esegui `supabase/migrations/004_avatars.sql`: aggiunge l'immagine del profilo (colonne `avatar_path`, `avatar_updated_at` e `avatar_thumb` in `profiles`, bucket privato `avatars` con le sue policy, la funzione `list_friend_avatars`) e aggiorna `get_invite_preview` perché restituisca anche la miniatura dell'avatar di chi invita.
+
+   Poi esegui `supabase/migrations/005_reservations.sql`. Aggiunge le prenotazioni dei regali: la tabella `reservations` con le sue policy, il trigger che cancella le prenotazioni quando si rimuove un'amicizia e le funzioni `can_reserve_wish`, `list_my_reservations` e `list_friend_reservations`.
 
    Tutti gli script si possono rieseguire senza problemi, in ordine. Unica eccezione: 003 rieseguito dopo 004 dà errore (senza cambiare nulla), perché 004 ha aggiunto una colonna a `get_invite_preview`; in quel caso basta rieseguire anche 004.
 3. **Authentication → Sign In / Providers → Email**: lascia attivo il provider Email e **disattiva "Confirm email"**, così dopo la registrazione si entra subito. Nella stessa pagina imposta la lunghezza minima della password a **8**.
@@ -124,8 +150,8 @@ npm test
 ```
 
 - `tests/*.test.js`: sincronizzazione, foto e amici, con IndexedDB e Supabase simulati.
-- `tests/sql/*.test.js`: le migrazioni SQL eseguite su un vero Postgres in memoria (PGlite), con ruoli, `auth.uid()` e Storage simulati come in Supabase: chi vede cosa, richieste, inviti, ricerca profili, avatar.
-- `tests/dom/*.test.js`: codice e componenti che lavorano sulla pagina (spazio per il badge di Netlify, gesti dell'editor di ritaglio), con happy-dom.
+- `tests/sql/*.test.js`: le migrazioni SQL eseguite su un vero Postgres in memoria (PGlite), con ruoli, `auth.uid()` e Storage simulati come in Supabase: chi vede cosa, richieste, inviti, ricerca profili, avatar, prenotazioni (il proprietario non le vede in nessun modo).
+- `tests/dom/*.test.js`: codice e componenti che lavorano sulla pagina (spazio per il badge di Netlify, gesti dell'editor di ritaglio, "Lo prendo io" nel dettaglio), con happy-dom.
 
 ## Icone
 

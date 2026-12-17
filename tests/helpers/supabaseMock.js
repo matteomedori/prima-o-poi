@@ -12,6 +12,8 @@ export const server = {
   calls: [], // registro delle chiamate (tabella/funzione)
   profiles: new Map(), // id -> campi del profilo oltre a username/display_name (es. avatar)
   noAvatarColumns: false, // simula la migrazione 004 non ancora eseguita
+  reservations: new Map(), // wish_id -> { wish_id, wish_owner_id, reserved_by, status, note }
+  canReserve: () => true, // (wishId) => false simula la policy che rifiuta
 }
 
 export const PHOTO_BUCKET = 'wish-photos'
@@ -65,6 +67,7 @@ class Query {
     if (this.table === 'profiles') return this.execProfiles()
     server.calls.push({ table: this.table, op: this.ins ? 'insert' : this.patch ? 'update' : this.del ? 'delete' : this.up ? 'upsert' : 'select' })
     if (this.table === 'friendships') return this.execFriendships()
+    if (this.table === 'reservations') return this.execReservations()
     if (this.up) {
       serverUpsert(this.up)
       return { data: null, error: null, status: 201 }
@@ -90,6 +93,32 @@ class Query {
       return { data: row(), error: null, status: 200 }
     }
     return { data: row(), error: null, status: 200 }
+  }
+  // Regole essenziali delle policy di 005 (quelle vere sono verificate dai test SQL)
+  execReservations() {
+    const own = [...server.reservations.values()].filter((r) => r.reserved_by === server.uid)
+    const matching = own.filter((r) => this.filters.every((f) => f(r)))
+    if (this.ins) {
+      for (const row of this.ins) {
+        if (server.reservations.has(row.wish_id)) {
+          return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "reservations_one_per_wish"' }, status: 409 }
+        }
+        if (!server.canReserve(row.wish_id)) {
+          return { data: null, error: { code: '42501', message: 'new row violates row-level security policy for table "reservations"' }, status: 403 }
+        }
+        server.reservations.set(row.wish_id, { wish_owner_id: null, status: 'reserved', note: null, ...row, reserved_by: server.uid })
+      }
+      return { data: null, error: null, status: 201 }
+    }
+    if (this.patch) {
+      matching.forEach((r) => Object.assign(r, this.patch))
+      return { data: matching.map((r) => ({ wish_id: r.wish_id })), error: null, status: 200 }
+    }
+    if (this.del) {
+      matching.forEach((r) => server.reservations.delete(r.wish_id))
+      return { data: null, error: null, status: 204 }
+    }
+    return { data: matching.map(({ note, reserved_by, ...r }) => r), error: null, status: 200 }
   }
   // Regole essenziali delle policy di 002 (quelle vere sono verificate dai test SQL)
   execFriendships() {

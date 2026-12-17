@@ -84,7 +84,7 @@ describe('migrazione', () => {
     const list = await rows(`
       select relname, relrowsecurity from pg_class
       where relnamespace = 'public'::regnamespace and relkind = 'r' order by relname`)
-    expect(list.map((r) => r.relname)).toEqual(['friend_invites', 'friendships', 'profiles', 'wishes'])
+    expect(list.map((r) => r.relname)).toEqual(['friend_invites', 'friendships', 'profiles', 'reservations', 'wishes'])
     expect(list.every((r) => r.relrowsecurity)).toBe(true)
   })
 })

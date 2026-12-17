@@ -1,24 +1,27 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import WishPhoto from '@/components/WishPhoto.vue'
 import PriorityDot from '@/components/PriorityDot.vue'
 import Celebration from '@/components/Celebration.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
 import { useWishes, STATES } from '@/composables/useWishes'
 import { useFriends } from '@/composables/useFriends'
+import { useReservations } from '@/composables/useReservations'
 import { useGoBack } from '@/composables/useGoBack'
 import { useActionSheet } from '@/composables/useActionSheet'
 import { useScroll } from '@/composables/useScroll'
+import { useToast } from '@/composables/useToast'
 import { formatPrice, formatDate, toHref, hostname } from '@/utils/format'
 
 const props = defineProps({
   id: { type: String, required: true },
-  // Desiderio di un amico: sola lettura
+  // Desiderio di un amico: sola lettura (con la prenotazione "Lo prendo io")
   friendId: { type: String, default: null },
 })
 
 const { loaded: ownLoaded, getWish, deleteWish, markBought, restoreWish } = useWishes()
-const { friendList, loadFriendWishes } = useFriends()
+const { friendList, loadFriendWishes, friendById, avatarOf, online } = useFriends()
 
 const readonly = !!props.friendId
 const friendWishes = readonly ? friendList(props.friendId) : null
@@ -70,6 +73,86 @@ async function onDelete() {
   if (!ok) return
   await deleteWish(props.id)
   goBack(back)
+}
+
+/* ---------- Regalo: "Lo prendo io" (solo sui desideri degli amici) ---------- */
+// Sui MIEI desideri non si carica né si mostra nulla delle prenotazioni.
+
+const gifts = readonly ? useReservations() : null
+const { showToast } = useToast()
+if (readonly) {
+  gifts.loadForFriend(props.friendId)
+  gifts.loadMine()
+}
+
+const giftsOn = computed(() => readonly && gifts.supported.value !== false)
+const friendName = computed(() => friendById(props.friendId)?.displayName || 'il tuo amico')
+const gift = computed(() => (readonly ? gifts.reservationState(props.friendId, props.id) : { kind: 'free' }))
+const giftPurchased = computed(() => gift.value.status === 'purchased')
+// Chi ha prenotato, se è anche mio amico (altrimenti "un altro amico")
+const reserver = computed(() => (gift.value.kind === 'other' && gift.value.reservedBy ? friendById(gift.value.reservedBy) : null))
+
+const giftBusy = ref(false)
+const giftError = ref('')
+
+async function giftAction(fn) {
+  if (giftBusy.value) return
+  giftBusy.value = true
+  giftError.value = ''
+  try {
+    await fn()
+  } catch (e) {
+    giftError.value = e.message
+  } finally {
+    giftBusy.value = false
+  }
+}
+
+async function onReserve() {
+  const name = friendName.value
+  const ok = await confirm({
+    title: 'Lo prendi tu?',
+    message: `Gli altri amici di ${name} vedranno che è prenotato. ${name} non lo saprà.`,
+    confirmLabel: 'Lo prendo io 🎁',
+    destructive: false,
+  })
+  if (!ok) return
+  await giftAction(async () => {
+    await gifts.reserve(props.friendId, props.id)
+    showToast('Prenotato! Lo trovi in “I miei regali”.')
+  })
+}
+
+const onTogglePurchased = () => giftAction(() => gifts.setPurchased(props.id, !giftPurchased.value))
+
+async function onCancelReservation() {
+  const ok = await confirm({
+    title: 'Annullare la prenotazione?',
+    message: `Il desiderio torna libero: gli altri amici di ${friendName.value} potranno prenderlo.`,
+    confirmLabel: 'Annulla prenotazione',
+  })
+  if (ok) await giftAction(() => gifts.cancel(props.id))
+}
+
+// Nota privata: si salva quando si esce dal campo
+const noteDraft = ref('')
+const noteSaved = ref(false)
+watch(
+  () => gift.value.reservation?.note,
+  (note) => {
+    noteDraft.value = note ?? ''
+  },
+  { immediate: true },
+)
+
+async function onSaveNote() {
+  const current = gift.value.reservation?.note ?? ''
+  if (noteDraft.value.trim() === current.trim()) return
+  noteSaved.value = false
+  await giftAction(async () => {
+    noteDraft.value = await gifts.saveNote(props.id, noteDraft.value)
+    noteSaved.value = true
+  })
 }
 </script>
 
@@ -137,6 +220,91 @@ async function onDelete() {
             <AppIcon name="check" :size="20" :stroke-width="2.5" />
             Segna come comprato
           </button>
+
+          <!-- Regalo per un amico: lui non lo vede mai -->
+          <section v-if="giftsOn" class="gift" :class="{ 'after-primary': href }" aria-label="Regalo">
+            <template v-if="gift.kind === 'free'">
+              <button
+                type="button"
+                class="btn btn-tinted btn-block gift-btn"
+                :disabled="giftBusy || !online"
+                @click="onReserve"
+              >
+                Lo prendo io 🎁
+              </button>
+              <p class="gift-hint">
+                {{
+                  online
+                    ? `${friendName} non saprà che l’hai prenotato.`
+                    : 'Sei offline: potrai prenotarlo quando torni online.'
+                }}
+              </p>
+            </template>
+
+            <template v-else-if="gift.kind === 'mine'">
+              <p class="gift-badge mine">
+                <span aria-hidden="true">🎁</span>
+                Lo prendi tu
+                <span v-if="giftPurchased" class="gift-state">· comprato</span>
+              </p>
+              <div class="group gift-actions">
+                <button
+                  type="button"
+                  class="group-row with-icon"
+                  :disabled="giftBusy || !online"
+                  @click="onTogglePurchased"
+                >
+                  <span class="row-icon">
+                    <AppIcon :name="giftPurchased ? 'restore' : 'check'" :size="18" :stroke-width="2.2" />
+                  </span>
+                  <span class="row-label">{{ giftPurchased ? 'Non ancora comprato' : 'Segna come comprato' }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="group-row with-icon danger"
+                  :disabled="giftBusy || !online"
+                  @click="onCancelReservation"
+                >
+                  <span class="row-icon"><AppIcon name="close" :size="16" :stroke-width="2.4" /></span>
+                  <span class="row-label">Annulla prenotazione</span>
+                </button>
+              </div>
+
+              <template v-if="gift.reservation">
+                <h2 class="group-header">Nota privata</h2>
+                <div class="group">
+                  <textarea
+                    v-model="noteDraft"
+                    class="gift-note"
+                    rows="3"
+                    :maxlength="gifts.NOTE_MAX"
+                    placeholder="Dove comprarlo, la taglia, un’idea per il biglietto…"
+                    aria-label="Nota privata"
+                    :disabled="!online"
+                    @input="noteSaved = false"
+                    @blur="onSaveNote"
+                  />
+                </div>
+                <p class="group-footer">
+                  Solo tu vedi questa nota.<template v-if="noteSaved"> Salvata.</template>
+                </p>
+              </template>
+              <p v-if="!online" class="gift-hint">Sei offline: le modifiche saranno possibili quando torni online.</p>
+            </template>
+
+            <p v-else class="gift-badge other">
+              <UserAvatar
+                v-if="reserver"
+                :name="reserver.displayName"
+                :blob="avatarOf(reserver.friendId)"
+                :size="24"
+              />
+              <span v-else aria-hidden="true">🎁</span>
+              Già prenotato da {{ reserver ? reserver.displayName : 'un altro amico' }}
+            </p>
+
+            <p v-if="giftError" class="error-text gift-error" role="alert">{{ giftError }}</p>
+          </section>
 
           <template v-if="wish.note || (wish.link && !href)">
             <h2 class="group-header">Note</h2>
@@ -344,6 +512,76 @@ h1 {
 
 .actions {
   margin-top: 24px;
+}
+
+/* ---------- Regalo ("Lo prendo io") ---------- */
+
+.gift.after-primary {
+  margin-top: 12px;
+}
+
+.gift-btn {
+  min-height: 52px;
+  font-size: 17px;
+}
+
+.gift-hint {
+  margin: 8px 16px 0;
+  font-size: var(--fs-small);
+  color: var(--color-text-2);
+  text-align: center;
+}
+
+.gift-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 16px;
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  text-align: center;
+}
+
+.gift-badge.mine {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+.gift-badge.other {
+  background: var(--color-fill);
+  color: var(--color-text-2);
+}
+
+.gift-state {
+  font-weight: 500;
+}
+
+.gift-actions {
+  margin-top: 12px;
+}
+
+.gift-actions .group-row:disabled {
+  opacity: 0.5;
+}
+
+.gift-note {
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--fs-body);
+  resize: vertical;
+  outline: none;
+}
+
+.gift-error {
+  margin: 8px 16px 0;
+  text-align: center;
 }
 
 .not-found {

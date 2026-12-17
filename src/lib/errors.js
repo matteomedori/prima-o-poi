@@ -71,3 +71,21 @@ export function friendErrorMessage(e) {
   if (e?.code === '42501' || e?.code === 'PGRST301') return 'Operazione non permessa.'
   return GENERIC_MESSAGE
 }
+
+// Prenotazioni dei regali ("Lo prendo io"): vedi 005_reservations.sql
+export function isMissingFeatureError(e) {
+  // funzione o tabella non ancora create sul server (migrazione non eseguita)
+  return ['PGRST202', 'PGRST205', '42883', '42P01'].includes(e?.code)
+}
+
+export function reservationErrorMessage(e) {
+  if (isNetworkError(e)) return NETWORK_MESSAGE
+  if (isMissingFeatureError(e)) return 'Le prenotazioni non sono ancora attive: manca un aggiornamento del database.'
+  if (e?.code === '23505') return 'Qualcun altro l’ha appena prenotato.'
+  if (e?.code === '23514') return 'La nota è troppo lunga: al massimo 500 caratteri.'
+  if (e?.code === '42501' || /row-level security/i.test(e?.message ?? '')) {
+    return 'Non si può più prenotare: forse è stato appena prenotato da qualcun altro, comprato o tolto dalla lista.'
+  }
+  if (e?.code === 'PGRST301') return 'La sessione è scaduta: esci e accedi di nuovo.'
+  return GENERIC_MESSAGE
+}

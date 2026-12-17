@@ -6,6 +6,7 @@ import { useAuth } from './composables/useAuth'
 import { useSync } from './composables/useSync'
 import { useFriends } from './composables/useFriends'
 import { useAvatar } from './composables/useAvatar'
+import { useReservations } from './composables/useReservations'
 import { listenForInstallPrompt } from './lib/platform'
 import { watchNetlifyBadge } from './lib/netlifyBadge'
 import './assets/main.css'
@@ -26,5 +27,7 @@ useSync().start()
 useFriends().start()
 // La mia immagine del profilo (salvata sul telefono, caricata con la sincronizzazione)
 useAvatar().start()
+// Regali prenotati per gli amici (mai mostrati al proprietario del desiderio)
+useReservations().start()
 
 createApp(App).use(router).mount('#app')

@@ -39,6 +39,13 @@ const router = createRouter({
       meta: { tab: 'amici', hideTabBar: true, modal: true },
     },
     {
+      // I regali che ho prenotato per gli amici (prima di /amici/:friendId)
+      path: '/amici/regali',
+      name: 'gifts',
+      component: () => import('@/views/GiftsView.vue'),
+      meta: { tab: 'amici' },
+    },
+    {
       path: '/amici/:friendId',
       name: 'friend',
       component: () => import('@/views/FriendProfileView.vue'),

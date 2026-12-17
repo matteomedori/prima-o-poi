@@ -8,6 +8,7 @@ import WishCard from '@/components/WishCard.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import PullToRefresh from '@/components/PullToRefresh.vue'
 import { useFriends } from '@/composables/useFriends'
+import { useReservations } from '@/composables/useReservations'
 import { useActionSheet } from '@/composables/useActionSheet'
 import { useGoBack } from '@/composables/useGoBack'
 
@@ -29,6 +30,15 @@ const {
   online,
   avatarOf,
 } = useFriends()
+const { friendReservations, loadForFriend } = useReservations()
+friendReservations(props.friendId) // dalla cache, prima del primo disegno
+
+// Regali prenotati nella sua lista (lui non lo vede mai): 'mine' | 'other' | null
+// (letto ogni volta da friendReservations: dopo un caricamento l'oggetto viene sostituito)
+const reservationOf = (wishId) => {
+  const r = friendReservations(props.friendId)[wishId]
+  return r ? (r.mine ? 'mine' : 'other') : null
+}
 
 // Stato della lista (dalla cache, se c'è): creato qui, non dentro un computed
 const list = friendList(props.friendId)
@@ -40,7 +50,7 @@ const count = computed(() => (list.loaded ? list.wishes.length : (friend.value?.
 const notFriend = computed(() => !friend.value && !!listUpdatedAt.value && !listLoading.value)
 
 async function reload() {
-  await Promise.all([refresh(), loadFriendWishes(props.friendId)])
+  await Promise.all([refresh(), loadFriendWishes(props.friendId), loadForFriend(props.friendId)])
 }
 onMounted(reload)
 
@@ -122,7 +132,12 @@ async function openMenu() {
       <template v-else>
         <ul v-if="list.wishes.length" class="wish-grid">
           <li v-for="(wish, i) in list.wishes" :key="wish.id">
-            <WishCard :wish="wish" :index="i" :to="`/amici/${friendId}/desiderio/${wish.id}`" />
+            <WishCard
+              :wish="wish"
+              :index="i"
+              :to="`/amici/${friendId}/desiderio/${wish.id}`"
+              :reservation="reservationOf(wish.id)"
+            />
           </li>
         </ul>
 

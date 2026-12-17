@@ -6,6 +6,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import PullToRefresh from '@/components/PullToRefresh.vue'
 import { useFriends } from '@/composables/useFriends'
+import { useReservations } from '@/composables/useReservations'
 import { useActionSheet } from '@/composables/useActionSheet'
 
 const {
@@ -23,6 +24,8 @@ const {
   avatarOf,
 } = useFriends()
 const { confirm } = useActionSheet()
+const { supported: giftsSupported, totals: giftTotals } = useReservations()
+const showGifts = computed(() => giftsSupported.value !== false && (friends.value.length > 0 || giftTotals.value.count > 0))
 
 // Ricarica ogni volta che si apre la pagina
 onMounted(refresh)
@@ -94,8 +97,18 @@ const onCancel = (f) => run(f.id, () => removeFriendship(f.id))
       <p v-if="firstLoad" class="loading">Caricamento…</p>
 
       <template v-else>
+        <!-- I miei regali: quelli che ho prenotato per gli amici -->
+        <div v-if="showGifts" class="group gifts-link">
+          <RouterLink to="/amici/regali" class="group-row with-icon">
+            <span class="row-icon"><AppIcon name="gift" :size="18" /></span>
+            <span class="row-label">I miei regali</span>
+            <span v-if="giftTotals.count" class="row-value">{{ giftTotals.count }}</span>
+            <AppIcon name="chevron" :size="18" :stroke-width="2.2" class="chevron" />
+          </RouterLink>
+        </div>
+
         <!-- Richieste in arrivo -->
-        <h2 class="group-header first">Richieste</h2>
+        <h2 class="group-header" :class="{ first: !showGifts }">Richieste</h2>
         <div class="group">
           <div v-for="f in incoming" :key="f.id" class="group-row person">
             <UserAvatar :name="f.displayName" :blob="avatarOf(f.friendId)" :size="40" />
@@ -189,7 +202,8 @@ const onCancel = (f) => run(f.id, () => removeFriendship(f.id))
   color: var(--color-accent);
 }
 
-.group-header.first {
+.group-header.first,
+.gifts-link {
   margin-top: 8px;
 }
 
