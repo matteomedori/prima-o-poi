@@ -11,6 +11,7 @@ import {
   LocalSaveError,
 } from '@/lib/wishStore'
 import { useAuth } from './useAuth'
+import { useAvatar } from './useAvatar'
 
 // Sincronizzazione offline-first:
 //  1. push: invia i record locali "dirty" (foto su Storage, poi la riga su `wishes`)
@@ -444,6 +445,12 @@ async function runOnce() {
     await pull(uid, run)
     step = 'Download delle foto'
     await downloadPhotos(uid, run)
+    step = 'Immagine del profilo'
+    try {
+      await useAvatar().syncAvatar(uid)
+    } catch (e) {
+      recordFailure(run, e, 'Immagine del profilo') // non blocca il resto
+    }
     finishRun(run)
   } catch (e) {
     console.error('Sincronizzazione', step, e)

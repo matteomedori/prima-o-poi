@@ -10,6 +10,8 @@ export const server = {
   friendships: new Map(), // id -> { id, requester_id, addressee_id, status }
   rpc: {}, // nome funzione -> (params) => { data, error }
   calls: [], // registro delle chiamate (tabella/funzione)
+  profiles: new Map(), // id -> campi del profilo oltre a username/display_name (es. avatar)
+  noAvatarColumns: false, // simula la migrazione 004 non ancora eseguita
 }
 
 export const PHOTO_BUCKET = 'wish-photos'
@@ -44,8 +46,9 @@ class Query {
     this.patch = null
     this.del = false
   }
-  select() { return this }
-  eq(c, v) { this.filters.push((r) => r[c] === v); return this }
+  select(cols) { this.cols = cols ?? ''; return this }
+  eq(c, v) { this.filters.push((r) => r[c] === v); this.eqs = { ...this.eqs, [c]: v }; return this }
+  single() { return this }
   is(c, v) { this.filters.push((r) => (r[c] ?? null) === v); return this }
   insert(rows) { this.ins = Array.isArray(rows) ? rows : [rows]; return this }
   update(patch) { this.patch = patch; return this }
@@ -59,7 +62,7 @@ class Query {
   exec() {
     const e = netError()
     if (e) return { data: null, error: e, status: 0 }
-    if (this.table === 'profiles') return { data: { username: 'matteo', display_name: 'matteo' }, error: null, status: 200 }
+    if (this.table === 'profiles') return this.execProfiles()
     server.calls.push({ table: this.table, op: this.ins ? 'insert' : this.patch ? 'update' : this.del ? 'delete' : this.up ? 'upsert' : 'select' })
     if (this.table === 'friendships') return this.execFriendships()
     if (this.up) {
@@ -71,6 +74,22 @@ class Query {
       .sort((a, b) => Date.parse(a.synced_at) - Date.parse(b.synced_at) || a.id.localeCompare(b.id))
     if (this.rng) rows = rows.slice(this.rng[0], this.rng[1] + 1)
     return { data: rows.map((r) => ({ ...r })), error: null, status: 200 }
+  }
+  // Profili: si legge e si aggiorna solo il proprio (come la RLS)
+  execProfiles() {
+    const id = this.eqs?.id ?? server.uid
+    const row = () => ({ id, username: 'matteo', display_name: 'matteo', ...server.profiles.get(id) })
+    const touchesAvatar = /avatar/.test(this.cols ?? '') || Object.keys(this.patch ?? {}).some((k) => k.startsWith('avatar'))
+    if (server.noAvatarColumns && touchesAvatar) {
+      return { data: null, error: { code: '42703', message: 'column profiles.avatar_path does not exist' }, status: 400 }
+    }
+    if (this.patch) {
+      server.calls.push({ table: 'profiles', op: 'update', patch: this.patch })
+      if (id !== server.uid) return { data: null, error: null, status: 204 }
+      server.profiles.set(id, { ...server.profiles.get(id), ...this.patch })
+      return { data: row(), error: null, status: 200 }
+    }
+    return { data: row(), error: null, status: 200 }
   }
   // Regole essenziali delle policy di 002 (quelle vere sono verificate dai test SQL)
   execFriendships() {
@@ -118,8 +137,9 @@ export const supabase = {
     return handler ? { error: null, status: 200, ...handler(params) } : { data: true, error: null, status: 200 }
   },
   storage: {
-    from: () => ({
+    from: (bucket) => ({
       async upload(path, blob) {
+        server.calls.push({ bucket, op: 'upload', path })
         if (netError()) return { error: netError() }
         if (server.failUpload.has(path)) return { error: server.failUpload.get(path) }
         // come il vero Storage: legge i byte del Blob (fallisce se il Blob è illeggibile)
@@ -127,6 +147,7 @@ export const supabase = {
         return { error: null }
       },
       async remove(paths) {
+        server.calls.push({ bucket, op: 'remove', paths })
         if (netError()) return { error: netError() }
         paths.forEach((p) => server.files.delete(p))
         return { error: null }

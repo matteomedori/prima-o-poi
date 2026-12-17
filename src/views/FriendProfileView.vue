@@ -5,7 +5,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import WishCard from '@/components/WishCard.vue'
-import FriendAvatar from '@/components/FriendAvatar.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
 import PullToRefresh from '@/components/PullToRefresh.vue'
 import { useFriends } from '@/composables/useFriends'
 import { useActionSheet } from '@/composables/useActionSheet'
@@ -27,6 +27,7 @@ const {
   listLoading,
   listUpdatedAt,
   online,
+  avatarOf,
 } = useFriends()
 
 // Stato della lista (dalla cache, se c'è): creato qui, non dentro un computed
@@ -96,7 +97,7 @@ async function openMenu() {
 
     <div class="content">
       <div v-if="friend" class="avatar-row">
-        <FriendAvatar :name="name" :size="56" />
+        <UserAvatar :name="name" :blob="avatarOf(friendId)" :size="56" />
         <p>Lista di {{ name }}, in sola lettura.</p>
       </div>
 

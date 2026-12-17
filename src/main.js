@@ -5,11 +5,15 @@ import { useWishes } from './composables/useWishes'
 import { useAuth } from './composables/useAuth'
 import { useSync } from './composables/useSync'
 import { useFriends } from './composables/useFriends'
+import { useAvatar } from './composables/useAvatar'
 import { listenForInstallPrompt } from './lib/platform'
+import { watchNetlifyBadge } from './lib/netlifyBadge'
 import './assets/main.css'
 
 // Android/desktop: l'evento d'installazione arriva presto, va preso subito
 listenForInstallPrompt()
+// Badge di Netlify in basso a destra: l'interfaccia gli lascia spazio (senza toccarlo)
+watchNetlifyBadge()
 
 // Chiede al browser di non cancellare i dati salvati in caso di poco spazio
 navigator.storage?.persist?.().catch(() => {})
@@ -20,5 +24,7 @@ useAuth().init()
 useSync().start()
 // Amici e richieste (per il badge nella tab bar); le liste degli amici si caricano a richiesta
 useFriends().start()
+// La mia immagine del profilo (salvata sul telefono, caricata con la sincronizzazione)
+useAvatar().start()
 
 createApp(App).use(router).mount('#app')

@@ -51,7 +51,9 @@
   /* Safe area dell'iPhone (notch, Dynamic Island, home indicator) */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* + spazio per il badge di Netlify, se presente (vedi src/lib/netlifyBadge.js) */
+  --badge-offset: 0px;
+  --safe-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--badge-offset));
   --safe-left: env(safe-area-inset-left, 0px);
 
   color-scheme: light dark;

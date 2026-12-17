@@ -6,9 +6,11 @@ import AppIcon from '@/components/AppIcon.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import PasswordField from '@/components/PasswordField.vue'
 import SyncBadge from '@/components/SyncBadge.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
 import { useWishes, STATES } from '@/composables/useWishes'
 import { useAuth, USERNAME_RULE } from '@/composables/useAuth'
 import { useSync } from '@/composables/useSync'
+import { useAvatar } from '@/composables/useAvatar'
 import { useStandalone } from '@/composables/useStandalone'
 import { useActionSheet } from '@/composables/useActionSheet'
 import { formatBytes } from '@/utils/format'
@@ -32,6 +34,40 @@ const { confirm } = useActionSheet()
 
 const wantedCount = computed(() => wishes.value.filter((w) => w.stato === STATES.WANTED).length)
 const boughtCount = computed(() => wishes.value.length - wantedCount.value)
+
+/* ---------- Immagine del profilo ---------- */
+
+const { myAvatar, avatarBusy, setMyAvatar, removeMyAvatar } = useAvatar()
+const displayName = computed(() => profile.value?.display_name || profile.value?.username || user.value?.email || '')
+const avatarMessage = ref('')
+const avatarError = ref(false)
+
+async function onAvatarChange(event) {
+  const file = event.target.files?.[0]
+  event.target.value = '' // permette di riselezionare lo stesso file
+  if (!file) return
+  avatarMessage.value = ''
+  try {
+    await setMyAvatar(file)
+    avatarError.value = false
+    avatarMessage.value = navigator.onLine ? '' : 'Foto salvata: verrà caricata appena torni online.'
+  } catch (e) {
+    avatarError.value = true
+    avatarMessage.value = e.message
+  }
+}
+
+async function onAvatarRemove() {
+  const ok = await confirm({
+    title: 'Rimuovere la foto del profilo?',
+    message: 'Al suo posto i tuoi amici vedranno l’iniziale del tuo nome.',
+    confirmLabel: 'Rimuovi foto',
+  })
+  if (!ok) return
+  avatarMessage.value = ''
+  avatarError.value = false
+  await removeMyAvatar()
+}
 
 /* ---------- Account ---------- */
 
@@ -222,8 +258,34 @@ async function onImport(event) {
     <PageHeader title="Impostazioni" />
 
     <div class="content">
+      <!-- Immagine del profilo -->
+      <section class="profile-card" aria-label="Immagine del profilo">
+        <UserAvatar :name="displayName" :blob="myAvatar" :size="104" class="profile-avatar" />
+        <p class="profile-name">{{ displayName }}</p>
+        <p v-if="profile?.username" class="profile-handle">@{{ profile.username }}</p>
+        <div class="avatar-actions">
+          <!-- Senza "capture": su iPhone si sceglie tra fotocamera e libreria foto -->
+          <label class="btn btn-tinted btn-small" :class="{ disabled: avatarBusy }">
+            {{ avatarBusy ? 'Elaborazione…' : 'Cambia foto' }}
+            <input
+              type="file"
+              accept="image/*"
+              class="visually-hidden"
+              :disabled="avatarBusy"
+              @change="onAvatarChange"
+            />
+          </label>
+          <button v-if="myAvatar && !avatarBusy" type="button" class="btn btn-small" @click="onAvatarRemove">
+            Rimuovi foto
+          </button>
+        </div>
+        <p v-if="avatarMessage" class="avatar-message" :class="{ 'error-text': avatarError }" role="status">
+          {{ avatarMessage }}
+        </p>
+      </section>
+
       <!-- Account -->
-      <h2 class="group-header first">Account</h2>
+      <h2 class="group-header">Account</h2>
       <div class="group">
         <div class="group-row">
           <span class="row-label">Email</span>
@@ -437,6 +499,51 @@ async function onImport(event) {
 <style scoped>
 .group-header.first {
   margin-top: 8px;
+}
+
+/* ---------- Immagine del profilo ---------- */
+
+.profile-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 0 4px;
+  text-align: center;
+}
+
+.profile-avatar {
+  box-shadow: var(--shadow-card);
+}
+
+.profile-name {
+  margin-top: 12px;
+  font-size: var(--fs-title);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.profile-handle {
+  color: var(--color-text-2);
+  font-size: 15px;
+}
+
+.avatar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.avatar-actions label {
+  cursor: pointer;
+}
+
+.avatar-message {
+  max-width: 320px;
+  margin-top: 10px;
+  font-size: var(--fs-small);
+  color: var(--color-text-2);
 }
 
 dl {

@@ -1,4 +1,4 @@
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, reactive, shallowReactive, computed, watch } from 'vue'
 import { supabase } from '@/lib/supabase'
 import { isNetworkError, friendErrorMessage, NETWORK_MESSAGE } from '@/lib/errors'
 import {
@@ -6,6 +6,9 @@ import {
   downloadFriendPhoto,
   pruneFriendPhotos,
   clearFriendPhotos,
+  cachedFriendAvatar,
+  downloadFriendAvatar,
+  pruneFriendAvatars,
 } from '@/lib/friendPhotos'
 import { useAuth } from './useAuth'
 
@@ -95,7 +98,37 @@ function mapFriendship(row) {
     createdAt: row.created_at,
     acceptedAt: row.accepted_at,
     wishCount: row.wish_count ?? null,
+    avatarPath: null,
+    avatarVersion: null,
   }
+}
+
+const iso = (v) => (v ? new Date(v).toISOString() : null)
+
+/**
+ * Avatar di amici e richieste (percorso e versione), oppure null se non
+ * disponibili (es. migrazione 004 non ancora eseguita): l'app mostra le iniziali.
+ */
+async function fetchFriendAvatars() {
+  try {
+    const rows = await rpc('list_friend_avatars')
+    if (!Array.isArray(rows)) return null
+    return new Map(
+      rows.map((r) => [r.friend_id, { path: r.avatar_path ?? null, version: r.avatar_path ? iso(r.avatar_updated_at) : null }]),
+    )
+  } catch (e) {
+    if (isNetworkError(e)) throw e
+    return null
+  }
+}
+
+/** Unisce gli avatar alle amicizie; se non sono arrivati si tengono quelli già noti. */
+function withAvatars(list, avatars, previous) {
+  const before = new Map(previous.map((f) => [f.friendId, f]))
+  return list.map((f) => {
+    const a = avatars ? avatars.get(f.friendId) : before.get(f.friendId)
+    return { ...f, avatarPath: a?.path ?? a?.avatarPath ?? null, avatarVersion: a?.version ?? a?.avatarVersion ?? null }
+  })
 }
 
 function saveList(uid) {
@@ -126,14 +159,16 @@ function refresh() {
         return
       }
       const data = await rpc('list_friendships')
+      const avatars = await fetchFriendAvatars()
       if (userId.value !== uid) return // nel frattempo l'utente è cambiato
-      friendships.value = data.map(mapFriendship)
+      friendships.value = withAvatars(data.map(mapFriendship), avatars, friendships.value)
       listUpdatedAt.value = new Date().toISOString()
       listStale.value = false
       listError.value = ''
       lastRefresh = Date.now()
       saveList(uid)
       forgetFormerFriends(uid)
+      loadFriendAvatars()
     } catch (e) {
       listStale.value = true
       if (isNetworkError(e)) online.value = false
@@ -147,6 +182,47 @@ function refresh() {
     refreshPromise = null
   })
   return refreshPromise
+}
+
+/* ---------- Avatar di amici e richieste ---------- */
+
+// friendId -> { version, blob }: quello mostrato (anche offline, dalla cache)
+const avatarBlobs = shallowReactive({})
+let avatarsRun = 0
+
+/** Immagine del profilo di un amico o di chi ha una richiesta in corso, oppure null. */
+const avatarOf = (fid) => avatarBlobs[fid]?.blob ?? null
+
+/**
+ * Mostra gli avatar: prima dalla cache, poi (se online) da Storage.
+ * Una versione nuova sostituisce la vecchia solo quando è stata scaricata.
+ */
+async function loadFriendAvatars() {
+  const uid = userId.value
+  const run = ++avatarsRun
+  const people = friendships.value.filter((f) => f.avatarPath && f.avatarVersion)
+  const wanted = new Set(people.map((f) => f.friendId))
+  for (const fid of Object.keys(avatarBlobs)) if (!wanted.has(fid)) delete avatarBlobs[fid]
+
+  const queue = people.filter((f) => avatarBlobs[f.friendId]?.version !== f.avatarVersion)
+  const worker = async () => {
+    for (let f = queue.shift(); f; f = queue.shift()) {
+      try {
+        let blob = await cachedFriendAvatar(f.friendId, f.avatarVersion)
+        if (!blob && navigator.onLine) blob = await downloadFriendAvatar(f.friendId, f.avatarPath, f.avatarVersion)
+        if (blob && run === avatarsRun && userId.value === uid) {
+          avatarBlobs[f.friendId] = { version: f.avatarVersion, blob }
+        }
+      } catch (e) {
+        console.warn('Avatar non disponibile', f.friendId, e) // resta l'iniziale (o la versione precedente)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: PHOTO_CONCURRENCY }, worker))
+  // In cache restano solo gli avatar mostrati adesso
+  if (run === avatarsRun && userId.value === uid) {
+    await pruneFriendAvatars(Object.entries(avatarBlobs).map(([friendId, a]) => ({ friendId, version: a.version })))
+  }
 }
 
 /* ---------- Desideri di un amico ---------- */
@@ -393,10 +469,13 @@ async function getInvitePreview(code) {
     throw friendly(e)
   }
   const status = ['valid', 'used', 'expired'].includes(row?.status) ? row.status : 'not_found'
+  const thumb = row?.avatar_url
   return {
     status,
     username: row?.username ?? null,
     displayName: row?.display_name || row?.username || null,
+    // solo una miniatura JPEG incorporata: mai un indirizzo esterno
+    avatarUrl: typeof thumb === 'string' && thumb.startsWith('data:image/jpeg;base64,') ? thumb : null,
   }
 }
 
@@ -434,6 +513,8 @@ function clearAll(uid) {
     }
   }
   for (const fid of Object.keys(lists)) delete lists[fid]
+  for (const fid of Object.keys(avatarBlobs)) delete avatarBlobs[fid]
+  avatarsRun++
   friendships.value = []
   listUpdatedAt.value = null
   listStale.value = false
@@ -451,8 +532,10 @@ function start() {
     (uid, previous) => {
       if (previous && previous !== uid) clearAll(previous) // uscita: niente dati degli amici sul telefono
       for (const fid of Object.keys(lists)) delete lists[fid]
+      for (const fid of Object.keys(avatarBlobs)) delete avatarBlobs[fid]
       if (!uid) return
       loadListFromCache(uid)
+      loadFriendAvatars()
       refresh()
     },
     { immediate: true },
@@ -480,6 +563,8 @@ export function useFriends() {
     listError,
     online,
     friendById,
+    avatarOf,
+    loadFriendAvatars,
     refresh,
     friendList,
     getFriendWish,

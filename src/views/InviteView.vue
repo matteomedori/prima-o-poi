@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import FriendAvatar from '@/components/FriendAvatar.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
 import InstallGuide from '@/components/InstallGuide.vue'
 import { useAuth } from '@/composables/useAuth'
 import { useFriends } from '@/composables/useFriends'
@@ -17,7 +17,7 @@ const props = defineProps({
 
 const router = useRouter()
 const { user, userId } = useAuth()
-const { acceptInvite, getInvitePreview } = useFriends()
+const { acceptInvite, getInvitePreview, avatarOf } = useFriends()
 
 // loading | preview | invalid | accepting | done | error
 const state = ref('loading')
@@ -114,7 +114,7 @@ onMounted(start)
     <!-- Anteprima prima dell'accesso -->
     <template v-else-if="state === 'preview'">
       <div class="inviter">
-        <FriendAvatar :name="inviterName" :size="88" />
+        <UserAvatar :name="inviterName" :src="preview.avatarUrl" :size="88" />
         <img src="/favicon.svg" alt="" class="badge-logo" width="36" height="36" />
       </div>
       <h1>{{ inviterName }} ti ha invitato su Prima o poi</h1>
@@ -146,7 +146,7 @@ onMounted(start)
     <!-- Amicizia creata, nel browser: installare l'app -->
     <template v-else-if="state === 'done'">
       <div class="inviter">
-        <FriendAvatar :name="friend.displayName" :size="72" />
+        <UserAvatar :name="friend.displayName" :blob="avatarOf(friend.friendId)" :size="72" />
         <span class="check" aria-hidden="true">✓</span>
       </div>
       <h1>Siete amici!</h1>

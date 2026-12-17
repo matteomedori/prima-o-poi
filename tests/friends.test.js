@@ -269,8 +269,8 @@ describe('inviti', () => {
 
   it('anteprima dell’invito: chi invita e stato, con il codice ripulito', async () => {
     const previews = {
-      ['d'.repeat(32)]: { username: 'matteo', display_name: 'Matteo', status: 'valid' },
-      ['e'.repeat(32)]: { username: 'matteo', display_name: null, status: 'used' },
+      ['d'.repeat(32)]: { username: 'matteo', display_name: 'Matteo', status: 'valid', avatar_url: 'data:image/jpeg;base64,AAAA' },
+      ['e'.repeat(32)]: { username: 'matteo', display_name: null, status: 'used', avatar_url: 'https://altro.sito/x.jpg' },
     }
     server.rpc.get_invite_preview = ({ p_code }) => ({
       data: [previews[p_code] ?? { username: null, display_name: null, status: 'not_found' }],
@@ -279,9 +279,11 @@ describe('inviti', () => {
       status: 'valid',
       username: 'matteo',
       displayName: 'Matteo',
+      avatarUrl: 'data:image/jpeg;base64,AAAA',
     })
-    expect(await Fr.getInvitePreview('e'.repeat(32))).toMatchObject({ status: 'used', displayName: 'matteo' })
-    expect(await Fr.getInvitePreview('zzz')).toEqual({ status: 'not_found', username: null, displayName: null })
+    // un indirizzo esterno non viene mai usato come immagine
+    expect(await Fr.getInvitePreview('e'.repeat(32))).toMatchObject({ status: 'used', displayName: 'matteo', avatarUrl: null })
+    expect(await Fr.getInvitePreview('zzz')).toEqual({ status: 'not_found', username: null, displayName: null, avatarUrl: null })
     // risposta inattesa: trattata come invito inesistente
     server.rpc.get_invite_preview = () => ({ data: [] })
     expect((await Fr.getInvitePreview('d'.repeat(32))).status).toBe('not_found')
@@ -298,6 +300,52 @@ describe('inviti', () => {
     expect(n).toBeGreaterThan(0)
     expect(await Fr.friendsOnFirstAppLogin()).toBe(n)
     expect(await Fr.friendsOnFirstAppLogin()).toBe(0)
+  })
+})
+
+describe('avatar di amici e richieste', () => {
+  const avatarKeys = () => [...cacheStore.keys()].filter((k) => k.includes('/__friend-avatar/'))
+  let version = '2026-03-01T00:00:00.000Z'
+
+  it('si scaricano, vanno in cache e si aggiornano quando cambia la versione', async () => {
+    server.files.set(`${F}/avatar.jpg`, new Blob(['avatar-v1'], { type: 'image/jpeg' }))
+    server.rpc.list_friend_avatars = () => ({
+      data: [
+        { friend_id: F, avatar_path: `${F}/avatar.jpg`, avatar_updated_at: version },
+        { friend_id: N, avatar_path: null, avatar_updated_at: null },
+      ],
+    })
+    await Fr.refresh()
+    await waitFor(() => Fr.avatarOf(F))
+    expect(await text(Fr.avatarOf(F))).toBe('avatar-v1')
+    expect(Fr.avatarOf(N)).toBeNull() // senza foto: l'iniziale
+    expect(avatarKeys()).toHaveLength(1)
+    expect(server.calls.some((c) => c.rpc === 'list_friend_avatars')).toBe(true)
+
+    // Foto cambiata dall'amico: nuova versione riscaricata, la vecchia tolta dalla cache
+    server.files.set(`${F}/avatar.jpg`, new Blob(['avatar-v2'], { type: 'image/jpeg' }))
+    version = '2026-03-02T00:00:00.000Z'
+    await Fr.refresh()
+    await waitFor(async () => (await text(Fr.avatarOf(F))) === 'avatar-v2')
+    await waitFor(() => avatarKeys().length === 1 && avatarKeys()[0].includes(encodeURIComponent(version)))
+  })
+
+  it('se la nuova versione non si scarica, resta quella di prima', async () => {
+    server.files.delete(`${F}/avatar.jpg`)
+    version = '2026-03-03T00:00:00.000Z'
+    await Fr.refresh()
+    await Fr.loadFriendAvatars()
+    expect(await text(Fr.avatarOf(F))).toBe('avatar-v2')
+    expect(avatarKeys()).toHaveLength(1) // la copia salvata non viene cancellata
+  })
+
+  it('senza la migrazione 004 la lista funziona e restano gli avatar già noti', async () => {
+    server.rpc.list_friend_avatars = () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } })
+    await Fr.refresh()
+    expect(Fr.listError.value).toBe('')
+    expect(Fr.friends.value.length).toBeGreaterThan(0)
+    expect(Fr.avatarOf(F)).toBeTruthy()
+    delete server.rpc.list_friend_avatars
   })
 })
 

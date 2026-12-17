@@ -19,6 +19,15 @@ export default defineConfig({
         },
       },
       {
+        // Pagina: codice che lavora sul DOM (es. il badge di Netlify), con happy-dom
+        resolve: { alias },
+        test: {
+          name: 'dom',
+          environment: 'happy-dom',
+          include: ['tests/dom/*.test.js'],
+        },
+      },
+      {
         // Database: le migrazioni SQL su un Postgres in memoria (PGlite)
         test: {
           name: 'sql',

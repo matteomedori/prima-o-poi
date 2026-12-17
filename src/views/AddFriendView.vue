@@ -2,12 +2,14 @@
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import SearchField from '@/components/SearchField.vue'
-import FriendAvatar from '@/components/FriendAvatar.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
 import { useFriends } from '@/composables/useFriends'
 import { useAuth } from '@/composables/useAuth'
 import { useGoBack } from '@/composables/useGoBack'
 
-const { search, sendRequest, accept, getInviteLink, markInviteShared } = useFriends()
+const { search, sendRequest, accept, getInviteLink, markInviteShared, avatarOf } = useFriends()
+// Nella ricerca la foto si vede solo per amici e richieste in corso (come sul server): gli altri hanno l'iniziale
+const resultAvatar = (p) => (p.relation && p.relation !== 'none' ? avatarOf(p.id) : null)
 const { profile } = useAuth()
 const goBack = useGoBack()
 
@@ -191,7 +193,7 @@ const relationLabel = { outgoing: 'Richiesta inviata', friend: 'Siete amici' }
 
       <div v-if="results.length" class="group results" :class="{ dim: searching }">
         <div v-for="p in results" :key="p.id" class="group-row person">
-          <FriendAvatar :name="p.displayName" :size="40" />
+          <UserAvatar :name="p.displayName" :blob="resultAvatar(p)" :size="40" />
           <span class="who">
             <span class="name">{{ p.displayName }}</span>
             <span class="handle">@{{ p.username }}</span>

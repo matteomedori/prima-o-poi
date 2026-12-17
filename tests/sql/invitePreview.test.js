@@ -1,4 +1,4 @@
-// Migrazione 003: anteprima pubblica del link d'invito.
+// Migrazioni 003 e 004: anteprima pubblica del link d'invito (con miniatura dell'avatar).
 import { describe, it, expect, beforeAll } from 'vitest'
 import { createDb, migrate, as, asAdmin } from './supabaseSim.js'
 
@@ -36,8 +36,8 @@ describe('get_invite_preview', () => {
   it('funziona senza login e restituisce solo nome di chi invita e stato', async () => {
     await as(db, 'anon')
     const res = await preview(codes.valid)
-    expect(res.fields.map((f) => f.name)).toEqual(['username', 'display_name', 'status'])
-    expect(res.rows).toEqual([{ username: 'matteo', display_name: 'Matteo', status: 'valid' }])
+    expect(res.fields.map((f) => f.name)).toEqual(['username', 'display_name', 'status', 'avatar_url'])
+    expect(res.rows).toEqual([{ username: 'matteo', display_name: 'Matteo', status: 'valid', avatar_url: null }])
     expect(JSON.stringify(res.rows)).not.toMatch(/@example\.com|1111/)
   })
 
@@ -46,7 +46,7 @@ describe('get_invite_preview', () => {
     expect((await preview(codes.used)).rows[0].status).toBe('used')
     expect((await preview(codes.expired)).rows[0].status).toBe('expired')
     for (const bad of ['f'.repeat(32), 'abc', '', null, "' or 1=1 --"]) {
-      expect((await preview(bad)).rows).toEqual([{ username: null, display_name: null, status: 'not_found' }])
+      expect((await preview(bad)).rows).toEqual([{ username: null, display_name: null, status: 'not_found', avatar_url: null }])
     }
   })
 

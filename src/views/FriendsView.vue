@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import PageHeader from '@/components/PageHeader.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import FriendAvatar from '@/components/FriendAvatar.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
 import PullToRefresh from '@/components/PullToRefresh.vue'
 import { useFriends } from '@/composables/useFriends'
 import { useActionSheet } from '@/composables/useActionSheet'
@@ -20,6 +20,7 @@ const {
   refresh,
   accept,
   removeFriendship,
+  avatarOf,
 } = useFriends()
 const { confirm } = useActionSheet()
 
@@ -97,7 +98,7 @@ const onCancel = (f) => run(f.id, () => removeFriendship(f.id))
         <h2 class="group-header first">Richieste</h2>
         <div class="group">
           <div v-for="f in incoming" :key="f.id" class="group-row person">
-            <FriendAvatar :name="f.displayName" :size="40" />
+            <UserAvatar :name="f.displayName" :blob="avatarOf(f.friendId)" :size="40" />
             <span class="who">
               <span class="name">{{ f.displayName }}</span>
               <span class="handle">@{{ f.username }}</span>
@@ -128,7 +129,7 @@ const onCancel = (f) => run(f.id, () => removeFriendship(f.id))
           <h2 class="group-header">In attesa di risposta</h2>
           <div class="group">
             <div v-for="f in outgoing" :key="f.id" class="group-row person">
-              <FriendAvatar :name="f.displayName" :size="40" />
+              <UserAvatar :name="f.displayName" :blob="avatarOf(f.friendId)" :size="40" />
               <span class="who">
                 <span class="name">{{ f.displayName }}</span>
                 <span class="handle">@{{ f.username }}</span>
@@ -155,7 +156,7 @@ const onCancel = (f) => run(f.id, () => removeFriendship(f.id))
               :to="`/amici/${f.friendId}`"
               class="group-row person"
             >
-              <FriendAvatar :name="f.displayName" :size="44" />
+              <UserAvatar :name="f.displayName" :blob="avatarOf(f.friendId)" :size="44" />
               <span class="who">
                 <span class="name">{{ f.displayName }}</span>
                 <span class="handle">@{{ f.username }}{{ wishLabel(f.wishCount) }}</span>

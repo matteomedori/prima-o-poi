@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 const migration = (name) =>
   readFileSync(fileURLToPath(new URL(`../../supabase/migrations/${name}`, import.meta.url)), 'utf8')
 
-export const MIGRATIONS = ['001_init.sql', '002_friends.sql', '003_invite_preview.sql']
+export const MIGRATIONS = ['001_init.sql', '002_friends.sql', '003_invite_preview.sql', '004_avatars.sql']
 
 export async function createDb() {
   const db = new PGlite()
@@ -36,10 +36,17 @@ export async function createDb() {
   return db
 }
 
-/** Esegue le migrazioni (due volte di fila: devono essere rieseguibili). */
+/**
+ * Esegue le migrazioni in ordine; ognuna due volte di fila (deve essere rieseguibile).
+ * Alla fine riesegue tutto tranne 003, che dopo 004 non può cambiare il tipo restituito
+ * da get_invite_preview (Postgres dà errore senza modificare nulla).
+ */
 export async function migrate(db, { twice = true } = {}) {
-  for (const name of MIGRATIONS) await db.exec(migration(name))
-  if (twice) for (const name of MIGRATIONS) await db.exec(migration(name))
+  for (const name of MIGRATIONS) {
+    await db.exec(migration(name))
+    if (twice) await db.exec(migration(name))
+  }
+  if (twice) for (const name of MIGRATIONS.filter((n) => n !== '003_invite_preview.sql')) await db.exec(migration(name))
 }
 
 /** Le query successive girano come `role` con l'utente `uid` (come una richiesta con JWT). */

@@ -18,11 +18,12 @@ src/
   assets/          design system: variabili colore/tipografia, tema chiaro/scuro, safe area
   components/      PageHeader, TabBar, WishCard, WishPhoto, PriorityDot, SearchField,
                    CategoryChips, BottomSheet, ActionSheet, EmptyState, Celebration, AppIcon,
-                   FriendAvatar, PullToRefresh
+                   UserAvatar, InstallGuide, AppToast, PullToRefresh
   composables/     useWishes (dati), useAuth (account), useSync (sincronizzazione),
-                   useFriends (amici), useListFilters, useGoBack, useStandalone, useScroll,
-                   useActionSheet
-  lib/             client Supabase, archivio locale IndexedDB, cache foto amici, messaggi di errore
+                   useFriends (amici), useAvatar (immagine del profilo), useListFilters, useGoBack,
+                   useStandalone, useScroll, useActionSheet, useToast
+  lib/             client Supabase, archivi locali IndexedDB (desideri, avatar), cache foto e avatar
+                   degli amici, messaggi di errore, piattaforma/installazione, badge di Netlify
   router/          rotte: /, /nuovo, /desiderio/:id, /desiderio/:id/modifica, /amici,
                    /amici/aggiungi, /amici/:friendId, /amici/:friendId/desiderio/:id,
                    /invito/:code, /installa, /storico, /impostazioni
@@ -31,8 +32,10 @@ src/
                    FriendsView, AddFriendView, FriendProfileView, InviteView, InstallView
 supabase/
   migrations/      001_init.sql (tabelle, RLS, Storage), 002_friends.sql (amici e inviti),
-                   003_invite_preview.sql (anteprima dell'invito): da eseguire in ordine in Supabase
-tests/             test dell'app (Vitest) e, in tests/sql, delle migrazioni su Postgres (PGlite)
+                   003_invite_preview.sql (anteprima dell'invito), 004_avatars.sql (immagine del
+                   profilo): da eseguire in ordine in Supabase
+tests/             test dell'app (Vitest); in tests/dom quelli sul DOM (happy-dom); in tests/sql
+                   quelli delle migrazioni su Postgres (PGlite)
   App.vue
   main.js
 vite.config.js     configurazione Vite e PWA
@@ -60,6 +63,7 @@ L'app è **offline-first**:
 - Dopo l'accettazione, se la pagina non è l'app installata, spiega come installarla: Condividi → Aggiungi a schermata Home su iPhone/iPad in Safari; "apri in Safari" con il pulsante Copia link (che porta a `/installa`) negli altri browser su iPhone; il pulsante **Installa app** (o il menu ⋮) su Android; "Continua nel browser" sul computer. Nell'app installata porta direttamente al profilo dell'amico.
 - Al primo accesso nell'app installata, chi ha già degli amici vede l'avviso "Hai già N amici" e arriva sulla tab Amici.
 - Ogni desiderio ha l'interruttore **Visibile agli amici** (attivo di default). Quelli privati mostrano un lucchetto nella card e non sono leggibili dagli amici, foto comprese: lo garantisce la Row Level Security di Supabase, non solo l'app.
+- **Immagine del profilo** (Impostazioni, in cima: "Cambia foto" da fotocamera o galleria, "Rimuovi foto"). Viene ritagliata al quadrato centrale, ridimensionata a 512×512 e compressa in JPEG. Funziona come i desideri: si vede subito, resta sul telefono (IndexedDB, come ArrayBuffer) e viene caricata alla sincronizzazione nel bucket privato `avatars`. La vedono solo l'utente, i suoi amici e chi ha una richiesta di amicizia in corso con lui; gli altri (anche nella ricerca) vedono l'iniziale. Gli avatar degli amici restano in cache per l'uso offline e si riscaricano quando cambiano.
 - Le liste degli amici **non** entrano nella sincronizzazione dei propri desideri: si caricano online quando si apre la pagina (e con il gesto "trascina per aggiornare"). L'ultima versione resta in una cache (localStorage per i dati, Cache del browser per le foto) e si vede anche offline, con l'avviso "Offline, dati non aggiornati". Uscendo dall'account la cache viene cancellata.
 
 ## Configurare Supabase
@@ -79,7 +83,9 @@ L'app è **offline-first**:
 
    Infine, in un'altra query, esegui `supabase/migrations/003_invite_preview.sql`: aggiunge `get_invite_preview`, l'unica funzione usabile senza login, che dato il codice di un invito restituisce solo nome utente e nome visualizzato di chi invita e lo stato dell'invito (valido, usato, scaduto, inesistente).
 
-   Tutti gli script si possono rieseguire senza problemi.
+   Poi esegui `supabase/migrations/004_avatars.sql`: aggiunge l'immagine del profilo (colonne `avatar_path`, `avatar_updated_at` e `avatar_thumb` in `profiles`, bucket privato `avatars` con le sue policy, la funzione `list_friend_avatars`) e aggiorna `get_invite_preview` perché restituisca anche la miniatura dell'avatar di chi invita.
+
+   Tutti gli script si possono rieseguire senza problemi, in ordine. Unica eccezione: 003 rieseguito dopo 004 dà errore (senza cambiare nulla), perché 004 ha aggiunto una colonna a `get_invite_preview`; in quel caso basta rieseguire anche 004.
 3. **Authentication → Sign In / Providers → Email**: lascia attivo il provider Email e **disattiva "Confirm email"**, così dopo la registrazione si entra subito. Nella stessa pagina imposta la lunghezza minima della password a **8**.
 4. **Project Settings → API Keys**: copia la chiave **publishable** (`sb_publishable_…`). L'URL del progetto è in **Project Settings → Data API** (`https://….supabase.co`).
    > Non usare mai la chiave **secret** / **service_role**: finirebbe nel codice dell'app e darebbe accesso a tutti i dati. L'app si rifiuta di partire con una chiave segreta.
@@ -118,7 +124,8 @@ npm test
 ```
 
 - `tests/*.test.js`: sincronizzazione, foto e amici, con IndexedDB e Supabase simulati.
-- `tests/sql/*.test.js`: le migrazioni SQL eseguite su un vero Postgres in memoria (PGlite), con ruoli, `auth.uid()` e Storage simulati come in Supabase: chi vede cosa, richieste, inviti, ricerca profili.
+- `tests/sql/*.test.js`: le migrazioni SQL eseguite su un vero Postgres in memoria (PGlite), con ruoli, `auth.uid()` e Storage simulati come in Supabase: chi vede cosa, richieste, inviti, ricerca profili, avatar.
+- `tests/dom/*.test.js`: codice che lavora sulla pagina (spazio per il badge di Netlify), con happy-dom.
 
 ## Icone
 
@@ -144,6 +151,8 @@ npm run icons
 - **build**: comando `npm run build`, cartella pubblicata `dist`, Node 22
 - **redirect SPA**: `/* → /index.html` con stato 200, così ricaricare `/storico` o aprire il link di un dettaglio funziona. I file che esistono davvero (asset, icone, `sw.js`) vengono serviti normalmente.
 - **cache**: `sw.js`, `registerSW.js`, il manifest e `index.html` vengono sempre ricontrollati (così gli aggiornamenti arrivano); i file in `/assets/`, che hanno un hash nel nome, sono in cache per un anno come `immutable`.
+
+**Badge "Powered by Netlify"**: sul piano gratuito Netlify aggiunge un badge fisso in basso a destra. L'app non lo nasconde né lo modifica: lo osserva (`src/lib/netlifyBadge.js`), ne misura l'ingombro e imposta la variabile CSS `--badge-offset`, che si somma alla safe area (`--safe-bottom`). Così tab bar, pulsante +, fogli in basso e fondo delle pagine restano sopra il badge. Senza badge la variabile vale 0 e l'app torna normale.
 
 Offline, il service worker risponde a ogni route con `index.html` dalla sua cache (`navigateFallback` in `vite.config.js`), quindi l'app si apre anche senza rete su qualsiasi pagina.
 

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import WishPhoto from '@/components/WishPhoto.vue'
 import CategoryChips from '@/components/CategoryChips.vue'
@@ -33,9 +33,35 @@ const notFound = ref(false)
 const saving = ref(false)
 const saveError = ref('')
 
-const canSave = computed(
-  () => !!form.nome.trim() && !saving.value && !photoBusy.value && !notFound.value,
-)
+// Senza nome il pulsante Salva sembra disattivato ma resta toccabile:
+// toccandolo si evidenzia il campo nome con un messaggio.
+const hasName = computed(() => !!form.nome.trim())
+const blocked = computed(() => saving.value || photoBusy.value || notFound.value)
+const canSave = computed(() => hasName.value && !blocked.value)
+
+/* ---------- Nome ---------- */
+
+const nameInput = ref(null)
+const nameError = ref(false)
+const nameShake = ref(false)
+watch(hasName, (ok) => ok && (nameError.value = false))
+
+async function flagMissingName() {
+  nameError.value = true
+  nameShake.value = false
+  await nextTick()
+  nameShake.value = true // riparte l'animazione anche se già evidenziato
+  nameInput.value?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  nameInput.value?.focus({ preventScroll: true })
+}
+
+// Nuovo desiderio: cursore subito sul nome, ma solo con mouse e tastiera fisica.
+// Su iPhone aprirebbe la tastiera e coprirebbe la foto.
+const isDesktop = () =>
+  typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover) and (pointer: fine)').matches
+onMounted(() => {
+  if (!isEdit.value && isDesktop()) nameInput.value?.focus({ preventScroll: true })
+})
 
 // In modifica, riempie il form appena i dati sono caricati
 watch(
@@ -109,7 +135,11 @@ async function onPhotoChange(event) {
 /* ---------- Salvataggio ---------- */
 
 async function save() {
-  if (!canSave.value) return
+  if (blocked.value) return
+  if (!hasName.value) {
+    flagMissingName()
+    return
+  }
   const prezzo = parsePrice(form.prezzo)
   errors.prezzo = form.prezzo.trim() && prezzo == null ? 'Inserisci un prezzo valido, es. 29,90.' : ''
   if (errors.prezzo) return
@@ -134,7 +164,14 @@ async function save() {
     <header class="sheet-bar">
       <button type="button" class="bar-btn" @click="goBack(backTarget)">Annulla</button>
       <span class="sheet-title">{{ isEdit ? 'Modifica' : 'Nuovo desiderio' }}</span>
-      <button type="submit" form="wish-form" class="bar-btn strong" :disabled="!canSave">
+      <button
+        type="submit"
+        form="wish-form"
+        class="bar-btn strong"
+        :class="{ 'looks-disabled': !hasName }"
+        :disabled="blocked"
+        :aria-disabled="!canSave"
+      >
         {{ saving ? 'Salvo…' : 'Salva' }}
       </button>
     </header>
@@ -177,15 +214,27 @@ async function save() {
       <div class="fields">
         <p v-if="photoError" class="error-text pad">{{ photoError }}</p>
 
-        <input
-          v-model="form.nome"
-          class="name-input"
-          type="text"
-          placeholder="Nome del desiderio"
-          aria-label="Nome"
-          autocomplete="off"
-          enterkeyhint="next"
-        />
+        <h2 id="name-label" class="group-header first">Nome <span aria-hidden="true">*</span></h2>
+        <div class="group name-group" :class="{ invalid: nameError, shake: nameShake }" @animationend="nameShake = false">
+          <input
+            ref="nameInput"
+            v-model="form.nome"
+            class="row-input name-input"
+            type="text"
+            placeholder="Es. Cuffie wireless"
+            aria-labelledby="name-label"
+            aria-required="true"
+            :aria-invalid="nameError"
+            :aria-describedby="nameError ? 'name-error' : undefined"
+            autocomplete="off"
+            enterkeyhint="next"
+          />
+        </div>
+        <p v-if="nameError" id="name-error" class="group-footer error-text" role="alert">
+          Dai un nome al desiderio
+        </p>
+
+        <h2 class="group-header">Link e prezzo</h2>
 
         <div class="group">
           <div class="group-row">
@@ -284,7 +333,13 @@ async function save() {
 
         <p v-if="saveError" class="error-text pad">{{ saveError }}</p>
 
-        <button type="submit" class="btn btn-primary btn-block save" :disabled="!canSave">
+        <button
+          type="submit"
+          class="btn btn-primary btn-block save"
+          :class="{ 'looks-disabled': !hasName }"
+          :disabled="blocked"
+          :aria-disabled="!canSave"
+        >
           {{ saving ? 'Salvataggio…' : isEdit ? 'Salva modifiche' : 'Aggiungi alla lista' }}
         </button>
       </div>
@@ -429,20 +484,65 @@ async function save() {
   padding: 8px 4px 0;
 }
 
-/* Nome grande, senza bordo, come un titolo */
+/* Nome: un campo vero, nella sua card, con bordo evidente quando è attivo */
+.group-header.first {
+  margin-top: 16px;
+}
+
+.name-group {
+  transition: box-shadow 0.15s ease;
+}
+
+.name-group:focus-within {
+  box-shadow:
+    0 0 0 2px var(--color-accent),
+    var(--shadow-card);
+}
+
+.name-group.invalid {
+  box-shadow:
+    0 0 0 2px var(--color-danger),
+    var(--shadow-card);
+}
+
+.name-group.shake {
+  animation: shake 0.36s ease;
+}
+
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .name-group.shake {
+    animation: none;
+  }
+}
+
 .name-input {
-  display: block;
   width: 100%;
-  min-height: 56px;
-  margin: 8px 0 16px;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--color-text);
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  outline: none;
+  min-height: 52px;
+  padding: 0 16px;
+  font-size: 18px;
+  font-weight: 600;
+  caret-color: var(--color-accent);
+}
+
+/* Salva senza nome: sembra disattivato, ma il tocco evidenzia il campo */
+.looks-disabled {
+  opacity: 0.4;
+}
+
+.bar-btn.looks-disabled {
+  opacity: 1;
+  color: var(--color-text-3);
 }
 
 .paste {
