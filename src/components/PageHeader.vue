@@ -4,6 +4,8 @@ import { useScroll } from '@/composables/useScroll'
 
 const props = defineProps({
   title: { type: String, required: true },
+  // Home: logotipo al posto del titolo (slot "title" e "bar-title"), informazioni più discrete
+  brand: { type: Boolean, default: false },
 })
 
 const slots = useSlots()
@@ -17,18 +19,18 @@ const largeOpacity = computed(() => Math.max(0, 1 - y.value / (collapseAt.value 
 </script>
 
 <template>
-  <header class="page-header" :class="{ 'with-buttons': hasBarButtons }">
+  <header class="page-header" :class="{ 'with-buttons': hasBarButtons, brand: props.brand }">
     <!-- Barra compatta: trasparente in cima, sfocata quando si scrolla -->
     <div class="bar" :class="{ collapsed }">
       <div class="bar-inner">
         <div class="side"><slot name="left" /></div>
-        <span class="bar-title" aria-hidden="true">{{ props.title }}</span>
+        <span class="bar-title" aria-hidden="true"><slot name="bar-title">{{ props.title }}</slot></span>
         <div class="side right"><slot name="right" /></div>
       </div>
     </div>
 
     <div class="large" :style="{ opacity: largeOpacity }">
-      <h1>{{ props.title }}</h1>
+      <h1><slot name="title">{{ props.title }}</slot></h1>
       <p v-if="slots.subtitle" class="subtitle"><slot name="subtitle" /></p>
       <div v-if="slots.meta" class="meta"><slot name="meta" /></div>
     </div>
@@ -111,5 +113,32 @@ h1 {
   font-size: var(--fs-small);
   color: var(--color-text-2);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Home: logotipo ---------- */
+
+/* Riepilogo e sincronizzazione sulla stessa riga, sotto il logotipo */
+.brand .large {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 4px;
+}
+
+.brand h1 {
+  flex-basis: 100%;
+  margin-bottom: 6px;
+  line-height: 1.2;
+}
+
+.brand .subtitle,
+.brand .meta {
+  margin-top: 0;
+}
+
+.brand .bar-title {
+  display: flex;
+  align-items: center;
 }
 </style>

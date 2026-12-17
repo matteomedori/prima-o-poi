@@ -3,6 +3,7 @@ import { ref, reactive, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { safeRedirect } from '@/router'
 import PasswordField from '@/components/PasswordField.vue'
+import AppLogo from '@/components/AppLogo.vue'
 import { useAuth, USERNAME_RULE, normalizeUsername } from '@/composables/useAuth'
 import { useSync } from '@/composables/useSync'
 import { useFriends } from '@/composables/useFriends'
@@ -75,8 +76,7 @@ async function submit() {
 <template>
   <div class="welcome">
     <div class="hero">
-      <img src="/favicon.svg" alt="" class="logo" width="88" height="88" />
-      <h1>Prima o poi</h1>
+      <h1><AppLogo :size="38" /></h1>
       <p class="tagline">La tua lista dei desideri, al sicuro e su tutti i tuoi dispositivi.</p>
     </div>
 
@@ -182,23 +182,13 @@ async function submit() {
   margin-bottom: 32px;
 }
 
-.logo {
-  width: 88px;
-  height: 88px;
-  margin-bottom: 16px;
-  border-radius: 20px;
-  box-shadow: var(--shadow-float);
-}
-
 h1 {
-  font-size: var(--fs-large);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  margin-top: 8px;
 }
 
 .tagline {
   max-width: 300px;
-  margin-top: 8px;
+  margin-top: 14px;
   color: var(--color-text-2);
 }
 

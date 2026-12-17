@@ -29,7 +29,7 @@ export default defineConfig({
       },
       workbox: {
         // Precache di tutti gli asset della build: l'app funziona offline
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
         // Le rotte del router (history mode) ricadono su index.html anche offline
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
@@ -39,6 +39,11 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    // I font del logotipo restano file .woff2 separati (in precache nel service worker),
+    // anche se piccoli: non vengono incorporati nel CSS
+    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

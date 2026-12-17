@@ -6,6 +6,7 @@ let cardsAlreadyShown = false
 <script setup>
 import { computed, ref, watch } from 'vue'
 import PageHeader from '@/components/PageHeader.vue'
+import AppLogo from '@/components/AppLogo.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import SearchField from '@/components/SearchField.vue'
 import CategoryChips from '@/components/CategoryChips.vue'
@@ -98,7 +99,9 @@ watch(
 
 <template>
   <div class="view home">
-    <PageHeader title="Prima o poi">
+    <PageHeader title="Prima o poi" brand>
+      <template #title><AppLogo :size="34" /></template>
+      <template #bar-title><AppLogo :size="19" /></template>
       <template v-if="loaded" #subtitle>
         {{ list.length }} {{ list.length === 1 ? 'desiderio' : 'desideri' }} ·
         <strong class="total">{{ formatPrice(total) }}</strong>
@@ -188,8 +191,9 @@ watch(
 
 <style scoped>
 /* Totale in corallo, semibold: nel tema scuro resta leggibile (6,89:1 sullo sfondo) */
+/* discreto: il corallo resta al logotipo */
 .total {
-  color: var(--color-accent);
+  color: var(--color-text-2);
   font-weight: 600;
 }
 

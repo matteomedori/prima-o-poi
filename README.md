@@ -13,10 +13,10 @@ La tua lista dei desideri: una PWA personale costruita con Vue 3 e Vite, da inst
 
 ```
 public/            icone e favicon (generate da scripts/generate-icons.js)
-scripts/           generate-icons.js (icona con la clessidra)
+scripts/           generate-icons.js (icona con la clessidra), build-logo-font.js (font del logotipo)
 src/
   assets/          design system: variabili colore/tipografia, tema chiaro/scuro, safe area
-  components/      PageHeader, TabBar, WishCard, WishPhoto, PriorityDot, SearchField,
+  components/      AppLogo, PageHeader, TabBar, WishCard, WishPhoto, PriorityDot, SearchField,
                    CategoryChips, BottomSheet, ActionSheet, EmptyState, Celebration, AppIcon,
                    UserAvatar, AvatarCropper, InstallGuide, AppToast, PullToRefresh
   composables/     useWishes (dati), useAuth (account), useSync (sincronizzazione),
@@ -142,6 +142,16 @@ Per rigenerarle dopo una modifica al disegno:
 
 ```bash
 npm run icons
+```
+
+## Logotipo
+
+Il nome "Prima o poi" è un logotipo (`src/components/AppLogo.vue`): l'icona in SVG inline accanto al nome in Fraunces 600, con la "o" in corsivo corallo. Compare nella Home (grande e nella barra compatta), nel login e nella pagina invito; le altre pagine usano il titolo normale.
+
+Il font è incluso nel progetto, non viene caricato da Google Fonts. `scripts/build-logo-font.js` prende Fraunces dal pacchetto `@fontsource/fraunces` e tiene solo le lettere del nome. Il risultato sono due file woff2 di circa 2,5 kB in tutto, in `src/assets/fonts/`, con la licenza OFL. Il service worker li mette in cache, quindi funzionano anche offline. Se cambia il testo del logotipo, rigenerali con:
+
+```bash
+npm run fonts
 ```
 
 ## Deploy su Netlify

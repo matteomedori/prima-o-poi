@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import UserAvatar from '@/components/UserAvatar.vue'
 import InstallGuide from '@/components/InstallGuide.vue'
+import AppLogo from '@/components/AppLogo.vue'
 import { useAuth } from '@/composables/useAuth'
 import { useFriends } from '@/composables/useFriends'
 import { isStandalone } from '@/lib/platform'
@@ -105,9 +106,10 @@ onMounted(start)
 
 <template>
   <div class="view invite">
+    <AppLogo :size="26" class="brand" />
+
     <!-- Caricamento -->
     <template v-if="state === 'loading' || state === 'accepting'">
-      <img src="/favicon.svg" alt="" class="logo" width="72" height="72" />
       <h1>{{ state === 'accepting' ? 'Accetto l’invito…' : 'Un momento…' }}</h1>
     </template>
 
@@ -133,7 +135,6 @@ onMounted(start)
 
     <!-- Invito scaduto, usato, inesistente o proprio -->
     <template v-else-if="state === 'invalid'">
-      <img src="/favicon.svg" alt="" class="logo" width="72" height="72" />
       <h1>{{ invalidTitle }}</h1>
       <p>{{ invalidText }}</p>
       <div class="actions">
@@ -158,7 +159,6 @@ onMounted(start)
 
     <!-- Errore (es. senza connessione) -->
     <template v-else>
-      <img src="/favicon.svg" alt="" class="logo" width="72" height="72" />
       <h1>Qualcosa non ha funzionato</h1>
       <p class="error">{{ errorMessage }}</p>
       <div class="actions">
@@ -186,9 +186,9 @@ onMounted(start)
   text-align: center;
 }
 
-.logo {
-  border-radius: 18px;
-  margin-bottom: 8px;
+/* Logotipo in cima, in tutti gli stati della pagina */
+.brand {
+  margin-bottom: 24px;
 }
 
 .inviter {
