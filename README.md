@@ -35,6 +35,7 @@ supabase/
   migrations/      001_init.sql (tabelle, RLS, Storage), 002_friends.sql (amici e inviti),
                    003_invite_preview.sql (anteprima dell'invito), 004_avatars.sql (immagine del
                    profilo), 005_reservations.sql (regali prenotati): da eseguire in ordine in Supabase
+  maintenance/     query di sola lettura per eliminare account senza lasciare file orfani
 tests/             test dell'app (Vitest); in tests/dom quelli sul DOM (happy-dom); in tests/sql
                    quelli delle migrazioni su Postgres (PGlite)
   App.vue
@@ -124,6 +125,17 @@ Regola fondamentale: **chi ha un desiderio non deve mai sapere se qualcuno l'ha 
 
    e riavvia `npm run dev`.
 6. Su Netlify: **Site configuration → Environment variables → Add a variable** e aggiungi le stesse due variabili. Poi **Deploys → Trigger deploy → Deploy site**: le variabili `VITE_` vengono inserite nell'app durante la build, quindi serve un nuovo deploy dopo averle aggiunte o cambiate.
+
+## Eliminare un account (es. account di prova)
+
+Le tabelle collegate a un utente hanno tutte una chiave verso `auth.users` con `ON DELETE CASCADE`: `profiles`, `wishes`, `friendships`, `friend_invites` e `reservations`. Fa eccezione `friend_invites.used_by`, che diventa `NULL`. Eliminando l'utente spariscono quindi profilo, desideri, amicizie, inviti, le sue prenotazioni e quelle degli altri sui suoi desideri. Un test in `tests/sql/cleanup.test.js` controlla che resti così anche con le migrazioni future.
+
+I file di Storage invece **non** spariscono, e non vanno cancellati con SQL. Togliere righe da `storage.objects` lascerebbe i file veri orfani nello spazio di archiviazione, e Supabase blocca questo tipo di cancellazione. Inoltre Supabase può rifiutare di eliminare un utente che possiede ancora file. Per ogni account:
+
+1. Esegui `supabase/maintenance/file_di_un_utente.sql` nel SQL Editor, dopo aver cambiato il nome utente. È di sola lettura e mostra cosa verrà cancellato e quali cartelle svuotare.
+2. In **Storage**, nei bucket `wish-photos` e `avatars`, seleziona la cartella con l'id dell'utente ed eliminala con **Delete**.
+3. Elimina l'utente da **Authentication → Users**.
+4. Esegui `supabase/maintenance/controllo_orfani.sql`, anche questo di sola lettura. Ogni controllo deve dare 0; se un file è rimasto, il percorso compare tra gli esempi.
 
 ## Sviluppo in locale
 
