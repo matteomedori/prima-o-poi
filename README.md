@@ -152,7 +152,7 @@ npm run icons
 - **redirect SPA**: `/* → /index.html` con stato 200, così ricaricare `/storico` o aprire il link di un dettaglio funziona. I file che esistono davvero (asset, icone, `sw.js`) vengono serviti normalmente.
 - **cache**: `sw.js`, `registerSW.js`, il manifest e `index.html` vengono sempre ricontrollati (così gli aggiornamenti arrivano); i file in `/assets/`, che hanno un hash nel nome, sono in cache per un anno come `immutable`.
 
-**Badge "Powered by Netlify"**: sul piano gratuito Netlify aggiunge un badge fisso in basso a destra. L'app non lo nasconde né lo modifica: lo osserva (`src/lib/netlifyBadge.js`), ne misura l'ingombro e imposta la variabile CSS `--badge-offset`, che si somma alla safe area (`--safe-bottom`). Così tab bar, pulsante +, fogli in basso e fondo delle pagine restano sopra il badge. Senza badge la variabile vale 0 e l'app torna normale.
+**Badge "Powered by Netlify"**: sul piano gratuito Netlify aggiunge un badge fisso in basso a destra. L'app non lo nasconde né lo modifica: lo osserva (`src/lib/netlifyBadge.js`), ne misura l'ingombro e imposta la variabile CSS `--badge-offset`, usata in `--safe-bottom` al posto della safe area quando è più grande. Il badge è un iframe `#nl-badge-frame` fisso in basso a destra, più grande di quello che si vede: la parte visibile la decide il suo `clip-path`, da cui l'app legge l'ingombro reale della barra del badge. Così tab bar, pulsante +, fogli in basso e fondo delle pagine restano sopra il badge. Senza badge la variabile vale 0 e l'app torna normale.
 
 Offline, il service worker risponde a ogni route con `index.html` dalla sua cache (`navigateFallback` in `vite.config.js`), quindi l'app si apre anche senza rete su qualsiasi pagina.
 
