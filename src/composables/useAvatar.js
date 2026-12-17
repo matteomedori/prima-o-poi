@@ -18,6 +18,7 @@ const iso = (v) => (v ? new Date(v).toISOString() : null)
 const { userId } = useAuth()
 
 const myAvatar = shallowRef(null) // Blob creato dai byte (stabile anche su Safari) o null
+const hasAvatarSource = ref(false) // c'è la foto originale per "Modifica ritaglio"
 const avatarBusy = ref(false)
 let shownFor = null
 
@@ -27,11 +28,13 @@ function show(uid, record) {
   if (uid !== userId.value) return
   shownFor = uid
   myAvatar.value = blobFrom(record)
+  hasAvatarSource.value = !!(record?.bytes && record?.source)
 }
 
 async function loadMyAvatar(uid = userId.value) {
   if (!uid) {
     myAvatar.value = null
+    hasAvatarSource.value = false
     shownFor = null
     return
   }
@@ -70,6 +73,44 @@ async function setMyAvatar(file) {
   } finally {
     avatarBusy.value = false
   }
+}
+
+/**
+ * Salva l'avatar scelto nell'editor di ritaglio: { blob } (512×512 JPEG), { thumb },
+ * la foto di partenza { source } (Blob, già ridotta) e il ritaglio { crop } per
+ * poterlo modificare in seguito. Tutto come ArrayBuffer (vedi avatarStore.js).
+ */
+async function saveCroppedAvatar({ blob, thumb, source = null, crop = null }) {
+  const uid = userId.value
+  if (!uid) throw new Error('Accedi per cambiare la foto del profilo.')
+  avatarBusy.value = true
+  try {
+    const previous = await readAvatarRecord(uid)
+    const record = {
+      userId: uid,
+      bytes: await blob.arrayBuffer(),
+      type: 'image/jpeg',
+      thumb,
+      dirty: true,
+      version: previous?.version ?? null,
+      change: (previous?.change ?? 0) + 1,
+      source: source ? await source.arrayBuffer() : null,
+      sourceType: source?.type || 'image/jpeg',
+      crop,
+    }
+    await writeAvatarRecord(record)
+    show(uid, record)
+    localChangeTick.value++ // fa partire la sincronizzazione
+  } finally {
+    avatarBusy.value = false
+  }
+}
+
+/** La foto di partenza e il ritaglio usato, per riaprire l'editor; null se non c'è più. */
+async function getAvatarSource() {
+  const record = await readAvatarRecord(userId.value)
+  if (!record?.bytes || !record.source) return null
+  return { blob: new Blob([record.source], { type: record.sourceType || 'image/jpeg' }), crop: record.crop ?? null }
 }
 
 /** Rimuove la foto: subito sul telefono, dal server alla prossima sincronizzazione. */
@@ -150,7 +191,7 @@ async function pullAvatar(uid, record) {
   if (!remoteVersion) {
     // Rimossa da un altro dispositivo: si toglie solo una foto già sincronizzata
     if (record?.bytes && record.version) {
-      const cleared = { ...record, bytes: null, thumb: null, version: null }
+      const cleared = { ...record, bytes: null, thumb: null, version: null, source: null, crop: null }
       await writeAvatarRecord(cleared)
       show(uid, cleared)
     }
@@ -194,5 +235,16 @@ function start() {
 }
 
 export function useAvatar() {
-  return { myAvatar, avatarBusy, loadMyAvatar, setMyAvatar, removeMyAvatar, syncAvatar, start }
+  return {
+    myAvatar,
+    hasAvatarSource,
+    avatarBusy,
+    loadMyAvatar,
+    setMyAvatar,
+    saveCroppedAvatar,
+    getAvatarSource,
+    removeMyAvatar,
+    syncAvatar,
+    start,
+  }
 }

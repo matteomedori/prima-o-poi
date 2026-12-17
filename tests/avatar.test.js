@@ -75,6 +75,39 @@ describe('salvataggio sul telefono', () => {
   })
 })
 
+describe('editor di ritaglio', () => {
+  const crop = { zoom: 2.5, cx: 0.4, cy: 0.55 }
+
+  it('salva ritaglio, avatar e foto di partenza, tutti come ArrayBuffer', async () => {
+    await Av.saveCroppedAvatar({
+      blob: new Blob(['foto-1'], { type: 'image/jpeg' }),
+      thumb: 'data:image/jpeg;base64,AAAA',
+      source: new Blob(['originale-ridotta'], { type: 'image/jpeg' }),
+      crop,
+    })
+    expect(await text(Av.myAvatar.value)).toBe('foto-1')
+    expect(Av.hasAvatarSource.value).toBe(true)
+    const rec = await rawRecord()
+    expect(toString(rec.bytes)).toBe('[object ArrayBuffer]')
+    expect(toString(rec.source)).toBe('[object ArrayBuffer]')
+    expect(new TextDecoder().decode(rec.source)).toBe('originale-ridotta')
+    expect(rec.crop).toEqual(crop)
+    expect(rec.dirty).toBe(true)
+  })
+
+  it('"Modifica ritaglio" riapre la foto di partenza con il ritaglio usato', async () => {
+    const saved = await Av.getAvatarSource()
+    expect(await text(saved.blob)).toBe('originale-ridotta')
+    expect(saved.crop).toEqual(crop)
+  })
+
+  it('l’archivio rifiuta una foto di partenza in formato Blob', async () => {
+    await expect(
+      store.writeAvatarRecord({ userId: A, bytes: new ArrayBuffer(1), source: new Blob(['x']) }),
+    ).rejects.toThrow(/ArrayBuffer/)
+  })
+})
+
 describe('sincronizzazione', () => {
   it('tornati online viene caricata nel bucket avatars e il profilo viene aggiornato', async () => {
     network.online = true
@@ -91,6 +124,9 @@ describe('sincronizzazione', () => {
     const rec = await rawRecord()
     expect(rec.dirty).toBe(false)
     expect(rec.version).toBe(profile.avatar_updated_at)
+    // la foto di partenza resta solo sul telefono, per "Modifica ritaglio"
+    expect(toString(rec.source)).toBe('[object ArrayBuffer]')
+    expect(server.calls.filter((c) => c.op === 'upload')).toEqual([{ bucket: 'avatars', op: 'upload', path: PATH }])
   })
 
   it('se il caricamento fallisce la foto locale resta e si riprova dopo', async () => {
@@ -111,6 +147,14 @@ describe('sincronizzazione', () => {
   })
 
   it('una foto cambiata da un altro dispositivo viene scaricata', async () => {
+    await Av.saveCroppedAvatar({
+      blob: new Blob(['foto-3'], { type: 'image/jpeg' }),
+      thumb: 'data:image/jpeg;base64,AAAA',
+      source: new Blob(['orig-3'], { type: 'image/jpeg' }),
+      crop: { zoom: 1, cx: 0.5, cy: 0.5 },
+    })
+    await sync.syncNow()
+    expect(Av.hasAvatarSource.value).toBe(true)
     server.files.set(PATH, new Blob(['foto-da-ipad'], { type: 'image/jpeg' }))
     server.profiles.set(A, { ...server.profiles.get(A), avatar_updated_at: '2030-01-01T00:00:00.000Z' })
     await sync.syncNow()
@@ -118,6 +162,10 @@ describe('sincronizzazione', () => {
     const rec = await rawRecord()
     expect(toString(rec.bytes)).toBe('[object ArrayBuffer]')
     expect(rec.version).toBe('2030-01-01T00:00:00.000Z')
+    // la foto di partenza non corrisponde più: "Modifica ritaglio" non c'è
+    expect(rec.source).toBeNull()
+    expect(Av.hasAvatarSource.value).toBe(false)
+    expect(await Av.getAvatarSource()).toBeNull()
   })
 
   it('“Rimuovi foto”: sparisce subito, poi dal server', async () => {

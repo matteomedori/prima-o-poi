@@ -13,6 +13,10 @@
 //   dirty,    // modifica da caricare alla prossima sincronizzazione
 //   version,  // avatar_updated_at del server a cui corrispondono i byte (null = mai sincronizzato)
 //   change,   // contatore delle modifiche locali (per non perderne una durante il caricamento)
+//   source,   // ArrayBuffer | null: la foto scelta (già ridotta e nel verso giusto), per
+//             // "Modifica ritaglio". Solo su questo telefono, non viene sincronizzata.
+//   sourceType,
+//   crop,     // { zoom, cx, cy } | null: il ritaglio usato (vedi utils/crop.js)
 // }
 import { openDB } from 'idb'
 
@@ -38,9 +42,13 @@ export async function readAvatarRecord(userId) {
 
 export async function writeAvatarRecord(record) {
   if (!record?.userId) throw new Error('Manca l’utente dell’avatar')
-  if (record.bytes != null && !isArrayBuffer(record.bytes)) {
-    throw new TypeError('L’avatar va salvato come ArrayBuffer, non come Blob')
+  for (const field of ['bytes', 'source']) {
+    if (record[field] != null && !isArrayBuffer(record[field])) {
+      throw new TypeError('L’avatar va salvato come ArrayBuffer, non come Blob')
+    }
   }
+  const crop = record.crop
+  const validCrop = crop && [crop.zoom, crop.cx, crop.cy].every(Number.isFinite) ? { zoom: crop.zoom, cx: crop.cx, cy: crop.cy } : null
   await (await getDB()).put(STORE, {
     userId: record.userId,
     bytes: record.bytes ?? null,
@@ -49,5 +57,8 @@ export async function writeAvatarRecord(record) {
     dirty: !!record.dirty,
     version: record.version ?? null,
     change: record.change ?? 0,
+    source: record.source ?? null,
+    sourceType: record.sourceType || 'image/jpeg',
+    crop: record.source ? validCrop : null,
   })
 }

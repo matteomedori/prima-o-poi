@@ -2,6 +2,13 @@
 import { useActionSheet } from '@/composables/useActionSheet'
 
 const { state, choose } = useActionSheet()
+
+// "run" parte dentro il tocco stesso: su iPhone alcune azioni (es. aprire la scelta
+// delle foto) sono permesse solo così, non dopo un await
+function run(action) {
+  action.run?.()
+  choose(action.value)
+}
 </script>
 
 <template>
@@ -28,7 +35,7 @@ const { state, choose } = useActionSheet()
             type="button"
             class="action"
             :class="{ destructive: action.destructive }"
-            @click="choose(action.value)"
+            @click="run(action)"
           >
             {{ action.label }}
           </button>

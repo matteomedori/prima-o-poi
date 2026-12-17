@@ -1,5 +1,6 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vitest/config'
+import vue from '@vitejs/plugin-vue'
 
 // Configurazione separata da vite.config.js: ai test non serve il plugin PWA.
 const alias = { '@': fileURLToPath(new URL('./src', import.meta.url)) }
@@ -19,7 +20,8 @@ export default defineConfig({
         },
       },
       {
-        // Pagina: codice che lavora sul DOM (es. il badge di Netlify), con happy-dom
+        // Pagina: codice e componenti che lavorano sul DOM (badge di Netlify, editor di ritaglio), con happy-dom
+        plugins: [vue()],
         resolve: { alias },
         test: {
           name: 'dom',

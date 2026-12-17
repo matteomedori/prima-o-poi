@@ -18,7 +18,7 @@ src/
   assets/          design system: variabili colore/tipografia, tema chiaro/scuro, safe area
   components/      PageHeader, TabBar, WishCard, WishPhoto, PriorityDot, SearchField,
                    CategoryChips, BottomSheet, ActionSheet, EmptyState, Celebration, AppIcon,
-                   UserAvatar, InstallGuide, AppToast, PullToRefresh
+                   UserAvatar, AvatarCropper, InstallGuide, AppToast, PullToRefresh
   composables/     useWishes (dati), useAuth (account), useSync (sincronizzazione),
                    useFriends (amici), useAvatar (immagine del profilo), useListFilters, useGoBack,
                    useStandalone, useScroll, useActionSheet, useToast
@@ -63,7 +63,7 @@ L'app è **offline-first**:
 - Dopo l'accettazione, se la pagina non è l'app installata, spiega come installarla: Condividi → Aggiungi a schermata Home su iPhone/iPad in Safari; "apri in Safari" con il pulsante Copia link (che porta a `/installa`) negli altri browser su iPhone; il pulsante **Installa app** (o il menu ⋮) su Android; "Continua nel browser" sul computer. Nell'app installata porta direttamente al profilo dell'amico.
 - Al primo accesso nell'app installata, chi ha già degli amici vede l'avviso "Hai già N amici" e arriva sulla tab Amici.
 - Ogni desiderio ha l'interruttore **Visibile agli amici** (attivo di default). Quelli privati mostrano un lucchetto nella card e non sono leggibili dagli amici, foto comprese: lo garantisce la Row Level Security di Supabase, non solo l'app.
-- **Immagine del profilo** (Impostazioni, in cima: "Cambia foto" da fotocamera o galleria, "Rimuovi foto"). Viene ritagliata al quadrato centrale, ridimensionata a 512×512 e compressa in JPEG. Funziona come i desideri: si vede subito, resta sul telefono (IndexedDB, come ArrayBuffer) e viene caricata alla sincronizzazione nel bucket privato `avatars`. La vedono solo l'utente, i suoi amici e chi ha una richiesta di amicizia in corso con lui; gli altri (anche nella ricerca) vedono l'iniziale. Gli avatar degli amici restano in cache per l'uso offline e si riscaricano quando cambiano.
+- **Immagine del profilo** (Impostazioni, in cima: "Cambia foto" da fotocamera o galleria, "Rimuovi foto"). Dopo la scelta si apre un editor di ritaglio a schermo intero con una maschera circolare: un dito sposta la foto, due dita (o lo slider, o la rotellina del mouse, o le frecce e +/− da tastiera) la ingrandiscono, e la foto copre sempre tutto il cerchio. La foto viene prima girata nel verso giusto (orientamento EXIF) e ridotta a 2048 px sul lato lungo, così anche le foto da 12 MP restano leggere. Il risultato è un quadrato 512×512 JPEG (il cerchio è solo la guida). Con una foto già impostata, "Cambia foto" propone "Scegli nuova foto", "Modifica ritaglio" (riapre l'editor sulla foto di partenza, conservata solo su questo telefono) e "Rimuovi foto". Funziona come i desideri: si vede subito, resta sul telefono (IndexedDB, come ArrayBuffer) e viene caricata alla sincronizzazione nel bucket privato `avatars`. La vedono solo l'utente, i suoi amici e chi ha una richiesta di amicizia in corso con lui; gli altri (anche nella ricerca) vedono l'iniziale. Gli avatar degli amici restano in cache per l'uso offline e si riscaricano quando cambiano.
 - Le liste degli amici **non** entrano nella sincronizzazione dei propri desideri: si caricano online quando si apre la pagina (e con il gesto "trascina per aggiornare"). L'ultima versione resta in una cache (localStorage per i dati, Cache del browser per le foto) e si vede anche offline, con l'avviso "Offline, dati non aggiornati". Uscendo dall'account la cache viene cancellata.
 
 ## Configurare Supabase
@@ -125,7 +125,7 @@ npm test
 
 - `tests/*.test.js`: sincronizzazione, foto e amici, con IndexedDB e Supabase simulati.
 - `tests/sql/*.test.js`: le migrazioni SQL eseguite su un vero Postgres in memoria (PGlite), con ruoli, `auth.uid()` e Storage simulati come in Supabase: chi vede cosa, richieste, inviti, ricerca profili, avatar.
-- `tests/dom/*.test.js`: codice che lavora sulla pagina (spazio per il badge di Netlify), con happy-dom.
+- `tests/dom/*.test.js`: codice e componenti che lavorano sulla pagina (spazio per il badge di Netlify, gesti dell'editor di ritaglio), con happy-dom.
 
 ## Icone
 

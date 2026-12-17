@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import AppIcon from '@/components/AppIcon.vue'
@@ -7,6 +7,7 @@ import BottomSheet from '@/components/BottomSheet.vue'
 import PasswordField from '@/components/PasswordField.vue'
 import SyncBadge from '@/components/SyncBadge.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
+import AvatarCropper from '@/components/AvatarCropper.vue'
 import { useWishes, STATES } from '@/composables/useWishes'
 import { useAuth, USERNAME_RULE } from '@/composables/useAuth'
 import { useSync } from '@/composables/useSync'
@@ -14,6 +15,7 @@ import { useAvatar } from '@/composables/useAvatar'
 import { useStandalone } from '@/composables/useStandalone'
 import { useActionSheet } from '@/composables/useActionSheet'
 import { formatBytes } from '@/utils/format'
+import { prepareAvatarSource } from '@/utils/image'
 
 const router = useRouter()
 const { wishes, exportBackup, parseBackup, replaceAll } = useWishes()
@@ -30,42 +32,88 @@ const {
   migrateLocal,
 } = useSync()
 const { isStandalone } = useStandalone()
-const { confirm } = useActionSheet()
+const { ask, confirm } = useActionSheet()
 
 const wantedCount = computed(() => wishes.value.filter((w) => w.stato === STATES.WANTED).length)
 const boughtCount = computed(() => wishes.value.length - wantedCount.value)
 
 /* ---------- Immagine del profilo ---------- */
 
-const { myAvatar, avatarBusy, setMyAvatar, removeMyAvatar } = useAvatar()
+const { myAvatar, hasAvatarSource, avatarBusy, saveCroppedAvatar, getAvatarSource, removeMyAvatar } = useAvatar()
 const displayName = computed(() => profile.value?.display_name || profile.value?.username || user.value?.email || '')
 const avatarMessage = ref('')
 const avatarError = ref(false)
+const fileInput = ref(null)
+const preparing = ref(false)
+const editor = shallowRef(null) // { source: Blob, crop } mentre l'editor di ritaglio è aperto
 
-async function onAvatarChange(event) {
+const showMessage = (text, isError = false) => {
+  avatarMessage.value = text
+  avatarError.value = isError
+}
+
+// "Cambia foto": senza foto apre subito la scelta (fotocamera o galleria);
+// con una foto già impostata chiede cosa fare.
+async function onChangePhoto() {
+  if (!myAvatar.value) {
+    fileInput.value?.click() // dentro il tocco: su iPhone non si può fare dopo un await
+    return
+  }
+  const choice = await ask({
+    title: 'Foto del profilo',
+    actions: [
+      // "run" apre la scelta della foto nel tocco stesso (vedi ActionSheet.vue)
+      { label: 'Scegli nuova foto', value: 'new', run: () => fileInput.value?.click() },
+      ...(hasAvatarSource.value ? [{ label: 'Modifica ritaglio', value: 'edit' }] : []),
+      { label: 'Rimuovi foto', value: 'remove', destructive: true },
+    ],
+  })
+  if (choice === 'edit') openSavedSource()
+  else if (choice === 'remove') onAvatarRemove()
+}
+
+// Foto scelta: ridotta e girata nel verso giusto, poi si apre l'editor
+async function onAvatarFile(event) {
   const file = event.target.files?.[0]
   event.target.value = '' // permette di riselezionare lo stesso file
   if (!file) return
-  avatarMessage.value = ''
+  showMessage('')
+  preparing.value = true
   try {
-    await setMyAvatar(file)
-    avatarError.value = false
-    avatarMessage.value = navigator.onLine ? '' : 'Foto salvata: verrà caricata appena torni online.'
+    const { blob } = await prepareAvatarSource(file)
+    editor.value = { source: blob, crop: null }
+  } catch {
+    showMessage('Impossibile leggere questa immagine.', true)
+  } finally {
+    preparing.value = false
+  }
+}
+
+// "Modifica ritaglio": riapre l'editor sulla foto di partenza salvata sul telefono
+async function openSavedSource() {
+  showMessage('')
+  const saved = await getAvatarSource().catch(() => null)
+  if (!saved) {
+    showMessage('La foto di partenza non è più su questo telefono: scegline una nuova.', true)
+    return
+  }
+  editor.value = { source: saved.blob, crop: saved.crop }
+}
+
+async function onCropDone({ blob, thumb, crop }) {
+  const { source } = editor.value
+  try {
+    await saveCroppedAvatar({ blob, thumb, source, crop })
+    editor.value = null
+    showMessage(navigator.onLine ? '' : 'Foto salvata: verrà caricata appena torni online.')
   } catch (e) {
-    avatarError.value = true
-    avatarMessage.value = e.message
+    editor.value = null
+    showMessage(e.message, true)
   }
 }
 
 async function onAvatarRemove() {
-  const ok = await confirm({
-    title: 'Rimuovere la foto del profilo?',
-    message: 'Al suo posto i tuoi amici vedranno l’iniziale del tuo nome.',
-    confirmLabel: 'Rimuovi foto',
-  })
-  if (!ok) return
-  avatarMessage.value = ''
-  avatarError.value = false
+  showMessage('')
   await removeMyAvatar()
 }
 
@@ -264,25 +312,37 @@ async function onImport(event) {
         <p class="profile-name">{{ displayName }}</p>
         <p v-if="profile?.username" class="profile-handle">@{{ profile.username }}</p>
         <div class="avatar-actions">
-          <!-- Senza "capture": su iPhone si sceglie tra fotocamera e libreria foto -->
-          <label class="btn btn-tinted btn-small" :class="{ disabled: avatarBusy }">
-            {{ avatarBusy ? 'Elaborazione…' : 'Cambia foto' }}
-            <input
-              type="file"
-              accept="image/*"
-              class="visually-hidden"
-              :disabled="avatarBusy"
-              @change="onAvatarChange"
-            />
-          </label>
-          <button v-if="myAvatar && !avatarBusy" type="button" class="btn btn-small" @click="onAvatarRemove">
-            Rimuovi foto
+          <button
+            type="button"
+            class="btn btn-tinted btn-small"
+            :disabled="avatarBusy || preparing"
+            @click="onChangePhoto"
+          >
+            {{ preparing ? 'Preparazione…' : avatarBusy ? 'Salvataggio…' : 'Cambia foto' }}
           </button>
+          <!-- Senza "capture": su iPhone si sceglie tra fotocamera e libreria foto -->
+          <input
+            ref="fileInput"
+            type="file"
+            accept="image/*"
+            class="visually-hidden"
+            tabindex="-1"
+            aria-hidden="true"
+            @change="onAvatarFile"
+          />
         </div>
         <p v-if="avatarMessage" class="avatar-message" :class="{ 'error-text': avatarError }" role="status">
           {{ avatarMessage }}
         </p>
       </section>
+
+      <AvatarCropper
+        v-if="editor"
+        :source="editor.source"
+        :initial-crop="editor.crop"
+        @cancel="editor = null"
+        @done="onCropDone"
+      />
 
       <!-- Account -->
       <h2 class="group-header">Account</h2>

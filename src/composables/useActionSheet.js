@@ -7,7 +7,8 @@ let resolver = null
 /**
  * Apre un action sheet stile iOS e restituisce il `value` dell'azione scelta,
  * oppure null se l'utente annulla.
- * actions: [{ label, value, destructive? }]
+ * actions: [{ label, value, destructive?, run? }]
+ * run: funzione eseguita subito nel tocco (prima che la promessa si risolva)
  */
 function ask({ title = '', message = '', actions = [], cancelLabel = 'Annulla' }) {
   resolver?.(null)
