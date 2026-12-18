@@ -4,6 +4,9 @@
 //   3. microdata (itemprop="price"…) e altri meta; <title> come ultima risorsa
 // Niente parser DOM: espressioni regolari tolleranti, sufficienti per <head>,
 // <meta> e <script type="application/ld+json">.
+// Per Amazon c'è in più un estrattore specifico (amazon.js), usato solo per i
+// campi che le fonti generiche non hanno trovato.
+import { isAmazonHost, extractAmazon } from './amazon.js'
 
 const ENTITIES = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', euro: '€', pound: '£', dollar: '$',
@@ -190,6 +193,8 @@ export function cleanTitle(title, { siteName = '', host = '' } = {}) {
   // Amazon: "Amazon.it: Prodotto : Categoria"
   const amazon = t.match(/^amazon\.[a-z.]+\s*:\s*(.+)$/i)
   if (amazon) t = amazon[1].replace(/\s+:\s+[^:]{1,40}$/, '').trim()
+  // Amazon: "Prodotto - Nero : Amazon.it: Elettronica"
+  t = t.replace(/\s+:\s+amazon\.[a-z.]+(?:\s*:.*)?$/i, '').trim()
 
   // [parte, separatore, parte, …]: i separatori originali restano
   let parts = t.split(/(\s+(?:[|–—·•»]|-{1,2}|::)\s+)/)
@@ -275,12 +280,20 @@ export function extractPreview(html, pageUrl) {
 
   // Titolo
   const titleTag = page.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]
-  const rawTitle = ld.title ?? meta['og:title'] ?? meta['twitter:title'] ?? micro.name ?? meta.title ?? titleTag ?? ''
+  // Amazon: solo per ciò che le fonti generiche non danno; una pagina di verifica non si legge
+  const amazon = isAmazonHost(host) ? extractAmazon(page) : null
+  if (amazon?.captcha) return { title: null, image: null, price: null, currency: null, siteName }
+
+  // #productTitle di Amazon è più preciso di <title>, che è solo l'ultima risorsa
+  const structuredTitle = ld.title ?? meta['og:title'] ?? meta['twitter:title'] ?? micro.name
+  const rawTitle = structuredTitle ?? amazon?.title ?? meta.title ?? titleTag ?? ''
   const title = cleanTitle(rawTitle, { siteName, host }) || null
+  // Amazon senza titolo del prodotto (es. pagina d'errore "Amazon.it"): non leggibile
+  if (amazon && !title) return { title: null, image: null, price: null, currency: null, siteName }
 
   // Immagine
   const linkImage = tags(page, 'link').find((t) => /(^|\s)image_src(\s|$)/i.test(t.attrs.rel ?? ''))?.attrs.href
-  const image =
+  let image =
     [ld.image, meta['og:image:secure_url'], meta['og:image'], meta['og:image:url'], meta['twitter:image'], meta['twitter:image:src'], micro.image, linkImage]
       .map((src) => absolute(src, base))
       .find(Boolean) ?? null
@@ -311,6 +324,14 @@ export function extractPreview(html, pageUrl) {
     currency = currencyFromText(meta.price)
   }
   if (price != null && !currency) currency = meta['product:price:currency']?.toUpperCase() ?? null
+
+  if (amazon) {
+    if (!image) image = absolute(amazon.image, base)
+    if (price == null && amazon.price != null) {
+      price = amazon.price
+      currency = amazon.currency
+    }
+  }
 
   return { title, image, price, currency: currency || null, siteName }
 }

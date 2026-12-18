@@ -153,6 +153,12 @@ I dettagli arrivano dalla Netlify Function `netlify/functions/link-preview.js`, 
   3. microdata e `<title>`.
 
   Il titolo perde il nome del negozio, le immagini diventano URL assoluti e i prezzi si leggono anche nel formato italiano.
+- **Amazon** (`netlify/lib/amazon.js`): le pagine Amazon non hanno JSON-LD né Open Graph completi, quindi per i domini Amazon (anche `amzn.eu`, `amzn.to` e `a.co` dopo il redirect) c'è un estrattore apposito. Compila solo i campi che le fonti generiche non hanno trovato:
+  - nome da `#productTitle`;
+  - foto da `#landingImage` (`data-old-hires`, altrimenti la più grande in `data-a-dynamic-image`, altrimenti `src`);
+  - prezzo dal riquadro del prezzo, saltando quello di listino barrato, e solo se è in euro.
+
+  Per Amazon la funzione si presenta come Safari desktop: con lo User-Agent di un iPhone Amazon manda una pagina ridotta, senza questi elementi. Le pagine di verifica (captcha) vengono trattate come pagine non leggibili.
 - **Link finale:** i link accorciati vengono seguiti, e l'URL finale perde i parametri di tracciamento (`netlify/lib/cleanUrl.js`).
 - **Immagini:** la funzione fa anche da proxy, così l'app evita i problemi di CORS.
 

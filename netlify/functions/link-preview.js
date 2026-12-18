@@ -10,6 +10,7 @@
 import { safeFetch, FetchError } from '../lib/safeFetch.js'
 import { extractPreview, decodeHtml } from '../lib/extract.js'
 import { cleanUrl } from '../lib/cleanUrl.js'
+import { isAmazonHost } from '../lib/amazon.js'
 
 const PAGE_MAX_BYTES = 1_500_000
 const IMAGE_MAX_BYTES = 8 * 1024 * 1024
@@ -22,6 +23,17 @@ const BROWSER_HEADERS = {
   Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
   'Accept-Language': 'it-IT,it;q=0.9,en;q=0.7',
   'Accept-Encoding': 'gzip, deflate, br',
+}
+
+// Amazon a un iPhone manda una pagina ridotta, senza nome né foto del prodotto:
+// per i suoi domini (anche dopo il redirect di amzn.eu / amzn.to) si usa Safari desktop.
+const DESKTOP_USER_AGENT =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15'
+
+/** Header per ogni passaggio di redirect: cambia solo lo User-Agent, le protezioni restano le stesse. */
+export function pageHeadersFor(url) {
+  const host = url instanceof URL ? url.hostname : (() => { try { return new URL(url).hostname } catch { return '' } })()
+  return isAmazonHost(host) ? { ...BROWSER_HEADERS, 'User-Agent': DESKTOP_USER_AGENT } : BROWSER_HEADERS
 }
 
 /* ---------- Risposte ---------- */
@@ -84,7 +96,7 @@ export async function getPreview(url, fetchOptions = {}) {
     maxBytes: PAGE_MAX_BYTES,
     truncate: true, // le informazioni utili stanno all'inizio
     timeoutMs: TIMEOUT_MS,
-    headers: BROWSER_HEADERS,
+    headers: pageHeadersFor,
     ...fetchOptions,
   })
   const html = decodeHtml(page.body, page.charset)

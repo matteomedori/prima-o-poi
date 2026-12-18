@@ -132,6 +132,7 @@ function readBody(res, { maxBytes, truncate }) {
 /**
  * Scarica un URL seguendo i redirect in modo sicuro.
  * accept(contentType) decide quali tipi di contenuto sono ammessi.
+ * headers: oggetto, oppure funzione (url) => oggetto, chiamata a ogni passo (anche dopo un redirect).
  * Restituisce { url, status, contentType, charset, body: Buffer }.
  */
 export async function safeFetch(
@@ -153,7 +154,8 @@ export async function safeFetch(
   try {
     let url = checkUrl(raw, { allowedPorts, checkAddress })
     for (let redirects = 0; ; ) {
-      const res = await requestOnce(url, { headers, signal: controller.signal, lookup })
+      const hopHeaders = typeof headers === 'function' ? headers(url) : headers
+      const res = await requestOnce(url, { headers: hopHeaders, signal: controller.signal, lookup })
       if (REDIRECTS.has(res.statusCode)) {
         res.resume()
         const location = res.headers.location
