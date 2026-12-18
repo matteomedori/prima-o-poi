@@ -36,6 +36,7 @@ supabase/
                    003_invite_preview.sql (anteprima dell'invito), 004_avatars.sql (immagine del
                    profilo), 005_reservations.sql (regali prenotati): da eseguire in ordine in Supabase
   maintenance/     query di sola lettura per eliminare account senza lasciare file orfani
+netlify/          funzione link-preview (anteprima dei link) e i suoi moduli in netlify/lib
 tests/             test dell'app (Vitest); in tests/dom quelli sul DOM (happy-dom); in tests/sql
                    quelli delle migrazioni su Postgres (PGlite)
   App.vue
@@ -125,7 +126,37 @@ Regola fondamentale: **chi ha un desiderio non deve mai sapere se qualcuno l'ha 
    ```
 
    e riavvia `npm run dev`.
-6. Su Netlify: **Site configuration → Environment variables → Add a variable** e aggiungi le stesse due variabili. Poi **Deploys → Trigger deploy → Deploy site**: le variabili `VITE_` vengono inserite nell'app durante la build, quindi serve un nuovo deploy dopo averle aggiunte o cambiate.
+6. Su Netlify: **Site configuration → Environment variables → Add a variable** e aggiungi le stesse due variabili, con ambito (*Scopes*) **All scopes**, o almeno *Builds* e *Functions*: la funzione dell'anteprima dei link le usa per verificare chi la chiama. Poi **Deploys → Trigger deploy → Deploy site**: le variabili `VITE_` vengono inserite nell'app durante la build, quindi serve un nuovo deploy dopo averle aggiunte o cambiate.
+
+## Anteprima dal link
+
+Quando incolli un link in un nuovo desiderio, l'app compila da sola **nome, foto e prezzo**: subito dopo "Incolla link", oppure 600 ms dopo che hai smesso di scrivere.
+- **Campi compilati:** riempie solo quelli vuoti, mai quello che hai scritto tu. Il prezzo si compila solo se è in euro.
+- **Foto:** passa per la stessa elaborazione delle foto normali (ridimensionamento e JPEG).
+- **Annulla:** dopo la compilazione compare "Dettagli presi da … · Annulla", che rimette i campi com'erano.
+- **Errori:** se la pagina non si legge compare un messaggio gentile, e il salvataggio non è mai bloccato.
+- **Offline:** non succede nulla.
+- **Desideri esistenti:** nella modifica c'è il pulsante **Aggiorna dai dettagli del link**, che chiede conferma prima di sovrascrivere.
+
+I dettagli arrivano dalla Netlify Function `netlify/functions/link-preview.js`, raggiungibile su `/api/link-preview` (vedi `netlify.toml`).
+- **Accesso:** solo per utenti collegati. Il token di Supabase viene verificato chiedendo a Supabase chi è l'utente, con la chiave publishable: nessuna chiave segreta.
+- **Limiti di richieste:** 30 pagine e 60 immagini all'ora per utente, per ogni istanza della funzione.
+- **Protezioni SSRF** (`netlify/lib/safeFetch.js`, `ip.js`):
+  - solo http/https sulle porte 80 e 443, niente credenziali nell'URL;
+  - il DNS viene risolto e controllato a ogni passo, e la connessione usa l'indirizzo controllato;
+  - sono bloccati IP privati, loopback, link-local, metadati del cloud (169.254.169.254) e i loro equivalenti IPv6;
+  - al massimo 5 redirect, ognuno ricontrollato.
+- **Limiti di download:** 8 secondi; per le pagine al massimo 1,5 MB di HTML (solo `text/html`); per le immagini al massimo 8 MB e solo immagini raster.
+- **Estrazione** (`netlify/lib/extract.js`), in ordine:
+  1. JSON-LD schema.org Product;
+  2. meta Open Graph e Twitter;
+  3. microdata e `<title>`.
+
+  Il titolo perde il nome del negozio, le immagini diventano URL assoluti e i prezzi si leggono anche nel formato italiano.
+- **Link finale:** i link accorciati vengono seguiti, e l'URL finale perde i parametri di tracciamento (`netlify/lib/cleanUrl.js`).
+- **Immagini:** la funzione fa anche da proxy, così l'app evita i problemi di CORS.
+
+In locale (`npm run dev`) la funzione non c'è: l'anteprima mostra il messaggio d'errore e il resto funziona. Per provarla in locale serve `netlify dev`.
 
 ## Eliminare un account (es. account di prova)
 

@@ -30,6 +30,15 @@ export default defineConfig({
         },
       },
       {
+        // Netlify Functions (anteprima dei link): estrazione, SSRF, autenticazione
+        test: {
+          name: 'functions',
+          environment: 'node',
+          include: ['tests/functions/*.test.js'],
+          testTimeout: 15_000,
+        },
+      },
+      {
         // Database: le migrazioni SQL su un Postgres in memoria (PGlite)
         test: {
           name: 'sql',

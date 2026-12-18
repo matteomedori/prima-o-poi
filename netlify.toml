@@ -7,6 +7,22 @@
   NODE_VERSION = "22"
 
 # ---------------------------------------------------------------
+# Funzioni (anteprima dei link): netlify/functions/link-preview.js
+# Usa VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY (o SUPABASE_URL e
+# SUPABASE_PUBLISHABLE_KEY) per verificare chi la chiama: nessuna chiave segreta.
+# ---------------------------------------------------------------
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Deve stare PRIMA del redirect SPA: vince la prima regola che corrisponde
+[[redirects]]
+  from = "/api/link-preview"
+  to = "/.netlify/functions/link-preview"
+  status = 200
+  force = true
+
+# ---------------------------------------------------------------
 # Redirect SPA: ogni route del router (es. /storico, /desiderio/123)
 # viene servita da index.html. Senza "force", i file che esistono
 # davvero (asset, icone, sw.js) vengono serviti normalmente.

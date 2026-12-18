@@ -1,10 +1,12 @@
 <script setup>
-import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import WishPhoto from '@/components/WishPhoto.vue'
 import CategoryChips from '@/components/CategoryChips.vue'
 import { useWishes, PRIORITIES } from '@/composables/useWishes'
 import { useGoBack } from '@/composables/useGoBack'
+import { useActionSheet } from '@/composables/useActionSheet'
+import { useLinkPreview, previewUrl } from '@/composables/useLinkPreview'
 import { PRIORITY_LABELS, parsePrice, extractUrl } from '@/utils/format'
 import { resizeImage } from '@/utils/image'
 
@@ -103,6 +105,7 @@ async function pasteLink() {
       return
     }
     form.link = extractUrl(text)
+    if (!isEdit.value) linkPreview.runNow()
   } catch {
     pasteHint.value = 'Non riesco a leggere gli appunti: tieni premuto nel campo e scegli "Incolla".'
     linkInput.value?.focus()
@@ -111,6 +114,37 @@ async function pasteLink() {
 
 // Se viene incollato un testo con un link dentro, tiene solo il link
 const cleanLink = () => (form.link = extractUrl(form.link))
+
+/* ---------- Anteprima dal link: nome, foto e prezzo ---------- */
+
+const { confirm } = useActionSheet()
+const linkPreview = useLinkPreview(form)
+const preview = linkPreview.state
+const hasPreviewableLink = computed(() => !!previewUrl(form.link))
+
+// Nuovo desiderio: compila da solo i campi vuoti. In modifica solo con il pulsante.
+watch(
+  () => form.link,
+  () => {
+    if (!isEdit.value) linkPreview.onLinkInput()
+  },
+)
+onBeforeUnmount(linkPreview.cancel)
+
+const FIELD_NAMES = { nome: 'nome', prezzo: 'prezzo', foto: 'foto' }
+const listItems = (items) =>
+  items.length > 1 ? `${items.slice(0, -1).join(', ')} e ${items.at(-1)}` : (items[0] ?? '')
+
+function refreshFromLink() {
+  linkPreview.refreshFromLink((changes, site) =>
+    confirm({
+      title: 'Aggiornare con i dettagli del link?',
+      message: `Verranno sostituiti ${listItems(changes.map((c) => FIELD_NAMES[c]))} con quelli trovati su ${site}. Potrai annullare prima di salvare.`,
+      confirmLabel: 'Aggiorna',
+      destructive: false,
+    }),
+  )
+}
 
 /* ---------- Foto ---------- */
 
@@ -252,6 +286,28 @@ async function save() {
             />
             <button type="button" class="bar-btn paste" @click="pasteLink">Incolla link</button>
           </div>
+          <!-- Anteprima dal link: stato della ricerca, "Annulla" e aggiornamento esplicito -->
+          <div v-if="preview.status === 'loading'" class="group-row preview-row" role="status">
+            <span class="spinner" aria-hidden="true" />
+            <span class="preview-text">Cerco i dettagli…</span>
+          </div>
+          <div v-else-if="preview.status === 'done'" class="group-row preview-row done" role="status">
+            <AppIcon name="check" :size="16" :stroke-width="2.6" class="preview-icon" />
+            <span class="preview-text">Dettagli presi da {{ preview.siteName }}</span>
+            <button type="button" class="bar-btn undo" @click="linkPreview.undo()">Annulla</button>
+          </div>
+          <div v-else-if="preview.status === 'error'" class="group-row preview-row muted" role="status">
+            <span class="preview-text">{{ preview.message }}</span>
+          </div>
+          <button
+            v-if="isEdit && hasPreviewableLink && preview.status !== 'loading'"
+            type="button"
+            class="group-row preview-row refresh"
+            @click="refreshFromLink"
+          >
+            <AppIcon name="download" :size="17" class="preview-icon" />
+            <span class="preview-text">Aggiorna dai dettagli del link</span>
+          </button>
           <label class="group-row">
             <span class="row-label">Prezzo</span>
             <input
@@ -348,6 +404,60 @@ async function save() {
 </template>
 
 <style scoped>
+/* ---------- Anteprima dal link ---------- */
+
+.preview-row {
+  min-height: 44px;
+  gap: 10px;
+  font-size: 15px;
+  color: var(--color-text-2);
+}
+
+.preview-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.preview-row.done {
+  color: var(--color-text);
+}
+
+.preview-row.done .preview-icon {
+  color: var(--color-success);
+}
+
+.preview-row.refresh {
+  color: var(--color-accent);
+  font-weight: 500;
+}
+
+.undo {
+  flex: none;
+}
+
+.spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--color-separator);
+  border-top-color: var(--color-accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2.4s;
+  }
+}
+
 /* Foglio a schermo intero sopra la pagina corrente (vedi transizione sheet-up) */
 .form-sheet {
   position: fixed;

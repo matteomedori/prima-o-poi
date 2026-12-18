@@ -32,6 +32,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
         // Le rotte del router (history mode) ricadono su index.html anche offline
         navigateFallback: 'index.html',
+        // le funzioni Netlify (/api/…) non sono pagine dell'app
+        navigateFallbackDenylist: [/^\/api\//, /^\/\.netlify\//],
         cleanupOutdatedCaches: true,
       },
       devOptions: {
