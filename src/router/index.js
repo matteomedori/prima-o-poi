@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import { useAuth } from '@/composables/useAuth'
+import { installNavigationSource } from './navigationSource'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -116,9 +117,8 @@ router.beforeEach(async (to) => {
   if (user.value && to.name === 'welcome') return safeRedirect(to.query.redirect) ?? { name: 'home' }
 })
 
-// Il form (modal) entra dal basso sopra la pagina e ci riscende quando si chiude
-router.afterEach((to, from) => {
-  to.meta.transition = to.meta.modal ? 'sheet-up' : from.meta.modal ? 'sheet-down' : 'none'
-})
+// Il form (modal) entra dal basso sopra la pagina e ci riscende quando si chiude;
+// niente transizione dopo lo swipe di iOS o il tasto indietro del browser
+installNavigationSource(router)
 
 export default router

@@ -8,6 +8,7 @@ import { useActionSheet } from '@/composables/useActionSheet'
 import { useAuth } from '@/composables/useAuth'
 import { useSync } from '@/composables/useSync'
 import { useWishes } from '@/composables/useWishes'
+import { transitionProps } from '@/router/navigationSource'
 
 const route = useRoute()
 const router = useRouter()
@@ -65,7 +66,8 @@ watch(
 <template>
   <div class="app-shell" :class="{ 'has-tabbar': showTabBar }">
     <RouterView v-slot="{ Component, route: r }">
-      <Transition :name="r.meta.transition || 'none'">
+      <!-- senza transizione (es. dopo lo swipe di iOS) la pagina cambia subito, senza fotogrammi intermedi -->
+      <Transition v-bind="transitionProps(r.meta)">
         <component :is="Component" :key="r.path" />
       </Transition>
     </RouterView>
