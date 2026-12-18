@@ -156,6 +156,13 @@ export const supabase = {
         : { data: { session: { user: { id: server.uid, email: 'a@x.it' } } }, error: null },
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
     signOut: async () => ({ error: null }),
+    // Registrazione: crea subito la sessione (conferma email disattivata) e il profilo come il trigger SQL
+    signUp: async ({ email, options }) => {
+      server.calls.push({ auth: 'signUp', email, data: options?.data })
+      const meta = options?.data ?? {}
+      server.profiles.set(server.uid, { username: meta.username, display_name: meta.display_name || meta.username })
+      return { data: { user: { id: server.uid, email }, session: { access_token: 't' } }, error: null }
+    },
   },
   from: (table) => new Query(table),
   rpc: async (name, params) => {

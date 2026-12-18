@@ -27,6 +27,20 @@ export const USERNAME_RULE =
   'Da 3 a 20 caratteri: lettere minuscole, numeri, punto e trattino basso.'
 export const normalizeUsername = (s) => (s ?? '').trim().replace(/^@/, '').toLowerCase()
 const isValidUsername = (s) => /^[a-z0-9_.]{3,20}$/.test(s)
+
+// Nome visualizzato ("Nome" in Impostazioni): facoltativo, se vuoto si usa il nome utente
+export const DISPLAY_NAME_MAX = 40
+/** Spazi iniziali/finali tolti, spazi multipli ridotti a uno, niente caratteri di controllo. */
+export const normalizeDisplayName = (s) =>
+  (s ?? '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+/**
+ * Il nome non è stato personalizzato se è vuoto o uguale al nome utente:
+ * in quel caso segue il nome utente quando questo cambia.
+ */
+const followsUsername = (p) => !p?.display_name || p.display_name === p.username
 const isValidEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
 
 function setUser(u) {
@@ -131,13 +145,20 @@ async function signIn({ email, password }) {
   await fetchProfile().catch(() => {})
 }
 
-async function signUp({ email, password, username }) {
+/**
+ * Registrazione. Il nome visualizzato è il nome utente, a meno che non venga
+ * passato esplicitamente un nome (il modulo di registrazione non lo chiede).
+ */
+async function signUp({ email, password, username, displayName }) {
   requireOnline()
   const cleanEmail = (email ?? '').trim().toLowerCase()
   const cleanUsername = normalizeUsername(username)
   if (!isValidEmail(cleanEmail)) throw new Error('Inserisci un indirizzo email valido.')
   if (!isValidUsername(cleanUsername)) throw new Error(`Nome utente non valido. ${USERNAME_RULE}`)
   if ((password ?? '').length < 8) throw new Error('La password deve avere almeno 8 caratteri.')
+  const cleanName = normalizeDisplayName(displayName)
+  if (cleanName.length > DISPLAY_NAME_MAX) throw new Error(`Il nome può avere al massimo ${DISPLAY_NAME_MAX} caratteri.`)
+  const name = cleanName || cleanUsername
 
   const { data: available, error: rpcError } = await supabase.rpc('username_available', {
     p_username: cleanUsername,
@@ -148,7 +169,7 @@ async function signUp({ email, password, username }) {
   const { data, error } = await supabase.auth.signUp({
     email: cleanEmail,
     password,
-    options: { data: { username: cleanUsername, display_name: cleanUsername } },
+    options: { data: { username: cleanUsername, display_name: name } },
   })
   if (error) throw new Error(authErrorMessage(error))
   if (!data.session) {
@@ -157,7 +178,7 @@ async function signUp({ email, password, username }) {
   }
   setUser(data.user)
   hasSession.value = true
-  setProfile({ username: cleanUsername, display_name: cleanUsername })
+  setProfile({ username: cleanUsername, display_name: name })
 }
 
 async function signOut() {
@@ -174,9 +195,31 @@ async function updateUsername(raw) {
   const username = normalizeUsername(raw)
   if (!isValidUsername(username)) throw new Error(`Nome utente non valido. ${USERNAME_RULE}`)
   if (username === profile.value?.username) return
+  // Se il nome non è stato personalizzato, cambia insieme al nome utente
+  // (prima restava quello vecchio: per questo compariva un nome mai scelto)
+  const patch = followsUsername(profile.value) ? { username, display_name: username } : { username }
   const { data, error } = await supabase
     .from('profiles')
-    .update({ username })
+    .update(patch)
+    .eq('id', userId.value)
+    .select('username, display_name')
+    .single()
+  if (error) throw new Error(dbErrorMessage(error))
+  setProfile(data)
+}
+
+/** Cambia il nome visualizzato (max 40 caratteri); vuoto = il nome utente. */
+async function updateDisplayName(raw) {
+  requireOnline()
+  const clean = normalizeDisplayName(raw)
+  if (clean.length > DISPLAY_NAME_MAX) throw new Error(`Il nome può avere al massimo ${DISPLAY_NAME_MAX} caratteri.`)
+  const username = profile.value?.username
+  if (!userId.value || !username) throw new Error('Profilo non ancora caricato: riprova tra poco.')
+  const display_name = clean || username
+  if (display_name === profile.value.display_name) return
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({ display_name })
     .eq('id', userId.value)
     .select('username, display_name')
     .single()
@@ -206,6 +249,7 @@ export function useAuth() {
     signUp,
     signOut,
     updateUsername,
+    updateDisplayName,
     updatePassword,
   }
 }

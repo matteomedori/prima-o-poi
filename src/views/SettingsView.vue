@@ -9,7 +9,7 @@ import SyncBadge from '@/components/SyncBadge.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import AvatarCropper from '@/components/AvatarCropper.vue'
 import { useWishes, STATES } from '@/composables/useWishes'
-import { useAuth, USERNAME_RULE } from '@/composables/useAuth'
+import { useAuth, USERNAME_RULE, DISPLAY_NAME_MAX } from '@/composables/useAuth'
 import { useSync } from '@/composables/useSync'
 import { useAvatar } from '@/composables/useAvatar'
 import { useStandalone } from '@/composables/useStandalone'
@@ -19,7 +19,7 @@ import { prepareAvatarSource } from '@/utils/image'
 
 const router = useRouter()
 const { wishes, exportBackup, parseBackup, replaceAll } = useWishes()
-const { user, profile, signOut, updateUsername, updatePassword } = useAuth()
+const { user, profile, signOut, updateUsername, updateDisplayName, updatePassword } = useAuth()
 const {
   statusKey,
   lastErrorDetail,
@@ -136,6 +136,28 @@ async function saveUsername() {
     usernameSheet.error = e.message
   } finally {
     usernameSheet.busy = false
+  }
+}
+
+// Nome visualizzato: quello che vedono gli amici (vuoto = il nome utente)
+const nameSheet = reactive({ open: false, value: '', error: '', busy: false })
+function openName() {
+  const p = profile.value
+  // se coincide con il nome utente non è stato scelto: il campo parte vuoto
+  const value = p?.display_name && p.display_name !== p.username ? p.display_name : ''
+  Object.assign(nameSheet, { open: true, value, error: '' })
+}
+async function saveName() {
+  nameSheet.busy = true
+  nameSheet.error = ''
+  try {
+    await updateDisplayName(nameSheet.value)
+    nameSheet.open = false
+    accountMessage.value = 'Nome aggiornato.'
+  } catch (e) {
+    nameSheet.error = e.message
+  } finally {
+    nameSheet.busy = false
   }
 }
 
@@ -351,6 +373,11 @@ async function onImport(event) {
           <span class="row-label">Email</span>
           <span class="row-value">{{ user?.email }}</span>
         </div>
+        <button type="button" class="group-row" @click="openName">
+          <span class="row-label">Nome</span>
+          <span class="row-value">{{ profile?.display_name || profile?.username || '—' }}</span>
+          <AppIcon name="back" :size="16" class="chevron" />
+        </button>
         <button type="button" class="group-row" @click="openUsername">
           <span class="row-label">Nome utente</span>
           <span class="row-value">{{ profile?.username ? `@${profile.username}` : '—' }}</span>
@@ -484,6 +511,38 @@ async function onImport(event) {
       </p>
     </div>
 
+    <!-- Nome (visualizzato) -->
+    <BottomSheet :open="nameSheet.open" title="Nome" @close="nameSheet.open = false">
+      <form novalidate @submit.prevent="saveName">
+        <div class="group">
+          <label class="group-row">
+            <input
+              v-model="nameSheet.value"
+              class="row-input"
+              type="text"
+              aria-label="Nome"
+              :placeholder="profile?.username ?? ''"
+              autocomplete="off"
+              autocapitalize="words"
+              :maxlength="DISPLAY_NAME_MAX"
+              enterkeyhint="done"
+            />
+            <span class="name-count" aria-hidden="true">{{ nameSheet.value.length }}/{{ DISPLAY_NAME_MAX }}</span>
+          </label>
+        </div>
+        <p class="group-footer">
+          È il nome che vedono i tuoi amici, sopra il tuo @{{ profile?.username }}. Se lo lasci vuoto si usa il
+          nome utente.
+        </p>
+        <p v-if="nameSheet.error" class="group-footer error-text" role="alert">
+          {{ nameSheet.error }}
+        </p>
+        <button type="submit" class="btn btn-primary btn-block sheet-submit" :disabled="nameSheet.busy">
+          {{ nameSheet.busy ? 'Salvataggio…' : 'Salva' }}
+        </button>
+      </form>
+    </BottomSheet>
+
     <!-- Nome utente -->
     <BottomSheet :open="usernameSheet.open" title="Nome utente" @close="usernameSheet.open = false">
       <form novalidate @submit.prevent="saveUsername">
@@ -580,6 +639,13 @@ async function onImport(event) {
   font-size: var(--fs-title);
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+
+.name-count {
+  flex: none;
+  font-size: var(--fs-small);
+  color: var(--color-text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .profile-handle {

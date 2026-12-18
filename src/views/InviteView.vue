@@ -120,6 +120,7 @@ onMounted(start)
         <img src="/favicon.svg" alt="" class="badge-logo" width="36" height="36" />
       </div>
       <h1>{{ inviterName }} ti ha invitato su Prima o poi</h1>
+      <p v-if="preview.username" class="handle">@{{ preview.username }}</p>
       <p class="lead">
         La lista dei desideri da condividere con gli amici: niente più regali sbagliati.
       </p>
@@ -151,6 +152,7 @@ onMounted(start)
         <span class="check" aria-hidden="true">✓</span>
       </div>
       <h1>Siete amici!</h1>
+      <p class="handle">{{ friend.displayName }}<template v-if="friend.username"> · @{{ friend.username }}</template></p>
       <p class="lead">
         Ora installa l’app: così ritrovi la lista di {{ friend.displayName }} sulla schermata Home.
       </p>
@@ -172,6 +174,12 @@ onMounted(start)
 </template>
 
 <style scoped>
+.handle {
+  margin-top: -4px;
+  color: var(--color-text-2);
+  font-size: var(--fs-small);
+}
+
 .invite {
   display: flex;
   flex-direction: column;

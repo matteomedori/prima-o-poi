@@ -60,6 +60,7 @@ L'app è **offline-first**:
 ## Amici
 
 - Ogni utente può vedere, **in sola lettura**, la lista dei desideri dei propri amici (solo quelli ancora da comprare).
+- Ognuno ha un **nome utente** (@nome, unico, usato per la ricerca) e un **Nome** visualizzato, che gli amici vedono sopra il @nome utente. Alla registrazione il Nome è uguale al nome utente, e lo segue se il nome utente cambia, finché non lo si personalizza in **Impostazioni → Nome** (massimo 40 caratteri; se lo si lascia vuoto torna il nome utente).
 - Si diventa amici con una **richiesta** (ricerca per nome utente in **Amici → Aggiungi amico**, l'altra persona la accetta) oppure con un **link d'invito** (`/invito/CODICE`, valido per una persona e per 7 giorni, condiviso con il foglio di condivisione di iOS).
 - Chi apre il link d'invito senza aver fatto l'accesso (di solito in Safari, non nell'app installata) vede prima un'anteprima con il nome di chi l'ha invitato, poi crea l'account o accede e l'invito viene accettato. Se il link è scaduto o già usato lo dice chiaramente.
 - Dopo l'accettazione, se la pagina non è l'app installata, spiega come installarla: Condividi → Aggiungi a schermata Home su iPhone/iPad in Safari; "apri in Safari" con il pulsante Copia link (che porta a `/installa`) negli altri browser su iPhone; il pulsante **Installa app** (o il menu ⋮) su Android; "Continua nel browser" sul computer. Nell'app installata porta direttamente al profilo dell'amico.
