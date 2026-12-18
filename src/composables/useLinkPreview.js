@@ -15,6 +15,7 @@ import { extractUrl, toHref, hostname } from '@/utils/format'
 export const FAIL_MESSAGE = 'Non sono riuscito a leggere questa pagina, compila a mano.'
 const MESSAGES = {
   rate_limited: 'Troppe ricerche in poco tempo: compila a mano o riprova più tardi.',
+  blocked_by_site: 'Questo sito non lascia leggere le sue pagine in automatico: compila a mano.',
 }
 const NAME_MAX = 300
 const FIELDS = ['nome', 'prezzo', 'foto', 'link']

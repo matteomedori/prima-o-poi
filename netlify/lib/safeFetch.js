@@ -15,11 +15,23 @@ import zlib from 'node:zlib'
 import { isPublicAddress } from './ip.js'
 
 export class FetchError extends Error {
-  constructor(code, message = code) {
+  constructor(code, message = code, details = {}) {
     super(message)
     this.name = 'FetchError'
     this.code = code
+    // per i log: solo host, status e header tecnici, mai percorsi, query o cookie
+    this.details = details
   }
+}
+
+/** Il sito ha risposto con una protezione anti-bot (es. Cloudflare) invece della pagina. */
+function botChallenge(res) {
+  const h = res.headers
+  if (h['cf-mitigated']) return 'cloudflare (' + h['cf-mitigated'] + ')'
+  if ([403, 429, 503].includes(res.statusCode) && /cloudflare/i.test(h.server ?? '')) return 'cloudflare'
+  if (h['x-datadome'] || /datadome/i.test(h['set-cookie']?.join(' ') ?? '')) return 'datadome'
+  if (h['x-amzn-waf-action']) return 'aws-waf'
+  return null
 }
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
@@ -151,16 +163,21 @@ export async function safeFetch(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   const lookup = safeLookup(checkAddress)
+  const info = { hosts: [], redirects: 0 } // percorso dei redirect, per i log
   try {
     let url = checkUrl(raw, { allowedPorts, checkAddress })
     for (let redirects = 0; ; ) {
+      info.hosts.push(url.hostname)
       const hopHeaders = typeof headers === 'function' ? headers(url) : headers
       const res = await requestOnce(url, { headers: hopHeaders, signal: controller.signal, lookup })
+      info.status = res.statusCode
+      info.contentType = String(res.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase() || null
       if (REDIRECTS.has(res.statusCode)) {
         res.resume()
         const location = res.headers.location
         if (!location) throw new FetchError('bad_redirect', 'Redirect senza destinazione')
-        if (++redirects > maxRedirects) throw new FetchError('too_many_redirects', 'Troppi redirect')
+        info.redirects = ++redirects
+        if (redirects > maxRedirects) throw new FetchError('too_many_redirects', 'Troppi redirect')
         let next
         try {
           next = new URL(location, url)
@@ -172,7 +189,9 @@ export async function safeFetch(
       }
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume()
-        throw new FetchError('http_error', `Risposta ${res.statusCode}`)
+        const blockedBy = botChallenge(res)
+        if (blockedBy) info.blockedBy = blockedBy
+        throw new FetchError(blockedBy ? 'blocked_by_site' : 'http_error', `Risposta ${res.statusCode}`)
       }
       const [type, ...params] = String(res.headers['content-type'] ?? '').split(';')
       const contentType = type.trim().toLowerCase()
@@ -190,10 +209,13 @@ export async function safeFetch(
       return { url: url.href, status: res.statusCode, contentType, charset, body }
     }
   } catch (e) {
-    if (controller.signal.aborted) throw new FetchError('timeout', 'Tempo scaduto')
-    if (e instanceof FetchError) throw e
-    if (e?.cause instanceof FetchError) throw e.cause
-    throw new FetchError('network', e?.message ?? 'Errore di rete')
+    let err
+    if (controller.signal.aborted) err = new FetchError('timeout', 'Tempo scaduto')
+    else if (e instanceof FetchError) err = e
+    else if (e?.cause instanceof FetchError) err = e.cause
+    else err = new FetchError('network', e?.message ?? 'Errore di rete', { cause: e?.code ?? e?.name ?? null })
+    err.details = { ...info, ...err.details }
+    throw err
   } finally {
     clearTimeout(timer)
   }

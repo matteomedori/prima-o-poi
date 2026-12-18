@@ -161,6 +161,8 @@ I dettagli arrivano dalla Netlify Function `netlify/functions/link-preview.js`, 
   Per Amazon la funzione si presenta come Safari desktop: con lo User-Agent di un iPhone Amazon manda una pagina ridotta, senza questi elementi. Le pagine di verifica (captcha) vengono trattate come pagine non leggibili.
 - **Link finale:** i link accorciati vengono seguiti, e l'URL finale perde i parametri di tracciamento (`netlify/lib/cleanUrl.js`).
 - **Immagini:** la funzione fa anche da proxy, così l'app evita i problemi di CORS.
+- **Log:** ogni anteprima non riuscita lascia una riga nei log della funzione su Netlify (**Logs → Functions → link-preview**), che inizia con `link-preview: non riuscito`. La riga contiene il dominio, il motivo (`code`), lo status HTTP, il content-type, i redirect seguiti e l'eventuale protezione anti-bot. Non contiene il percorso, la query, il token o l'utente.
+- **Siti protetti da anti-bot:** alcuni siti dietro Cloudflare (es. ilcovodelnerd.com) rispondono 403 a qualsiasi richiesta che non arrivi da un browser vero, anche con gli header di un browser: riconoscono il client dalla connessione, non dagli header. La funzione non aggira queste protezioni: l'app mostra "Questo sito non lascia leggere le sue pagine in automatico" e i campi si compilano a mano.
 
 In locale (`npm run dev`) la funzione non c'è: l'anteprima mostra il messaggio d'errore e il resto funziona. Per provarla in locale serve `netlify dev`.
 

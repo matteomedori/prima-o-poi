@@ -144,6 +144,18 @@ describe('nuovo desiderio', () => {
     expect(form.nome).toBe('Scritto da me')
   })
 
+  it('sito con protezione anti-bot (es. Cloudflare): lo dice, campi intatti', async () => {
+    const { form, lp } = setup(emptyForm(), { fetchPreview: vi.fn(async () => { throw new PreviewError('blocked_by_site', 502) }) })
+    form.link = 'https://www.ilcovodelnerd.com/shop/manga-comics/daredevil/'
+    form.nome = 'Daredevil'
+    await lp.runNow()
+    expect(lp.state).toMatchObject({
+      status: 'error',
+      message: 'Questo sito non lascia leggere le sue pagine in automatico: compila a mano.',
+    })
+    expect(form.nome).toBe('Daredevil')
+  })
+
   it('la foto non si scarica: si compila il resto', async () => {
     const { form, lp } = setup(emptyForm(), { fetchImage: vi.fn(async () => { throw new PreviewError('too_large') }) })
     form.link = 'https://amzn.eu/d/abc'

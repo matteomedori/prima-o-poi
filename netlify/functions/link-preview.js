@@ -101,7 +101,14 @@ export async function getPreview(url, fetchOptions = {}) {
   })
   const html = decodeHtml(page.body, page.charset)
   const data = extractPreview(html, page.url)
-  if (!data.title && !data.image && data.price == null) throw new FetchError('nothing_found', 'Nessun dettaglio trovato')
+  if (!data.title && !data.image && data.price == null) {
+    throw new FetchError('nothing_found', 'Nessun dettaglio trovato', {
+      hosts: [safeHost(page.url)],
+      status: page.status,
+      contentType: page.contentType,
+      bytes: page.body.length,
+    })
+  }
   return { ...data, finalUrl: cleanUrl(page.url) }
 }
 
@@ -118,6 +125,31 @@ export async function getImage(url, fetchOptions = {}) {
 }
 
 /* ---------- Handler ---------- */
+
+const safeHost = (raw) => {
+  try {
+    return new URL(raw).hostname
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Una riga di log per ogni anteprima non riuscita, leggibile nei log di Netlify.
+ * Solo il dominio (niente percorso né query, che possono contenere dati personali),
+ * mai il token né l'utente.
+ */
+export function logFailure(kind, target, e) {
+  const entry = {
+    kind,
+    host: safeHost(target),
+    code: e instanceof FetchError ? e.code : 'exception',
+    message: e?.message ?? String(e),
+    ...(e instanceof FetchError ? e.details : {}),
+  }
+  console.log('link-preview: non riuscito', JSON.stringify(entry))
+  return entry
+}
 
 const USER_ERRORS = {
   invalid_url: 422,
@@ -175,6 +207,7 @@ export function createHandler({
       return json(await preview(target))
     } catch (e) {
       const code = e instanceof FetchError ? e.code : 'unreadable'
+      logFailure(isImage ? 'image' : 'page', target, e)
       if (!(e instanceof FetchError)) console.error('link-preview:', e)
       return fail(USER_ERRORS[code] ?? 502, code)
     }
