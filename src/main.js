@@ -7,6 +7,7 @@ import { useSync } from './composables/useSync'
 import { useFriends } from './composables/useFriends'
 import { useAvatar } from './composables/useAvatar'
 import { useReservations } from './composables/useReservations'
+import { useSanta } from './composables/useSanta'
 import { listenForInstallPrompt } from './lib/platform'
 import { watchNetlifyBadge } from './lib/netlifyBadge'
 import './assets/main.css'
@@ -29,5 +30,7 @@ useFriends().start()
 useAvatar().start()
 // Regali prenotati per gli amici (mai mostrati al proprietario del desiderio)
 useReservations().start()
+// Secret Santa: i miei gruppi (per il badge della tab), il mio abbinamento in cache per l'uso offline
+useSanta().start()
 
 createApp(App).use(router).mount('#app')

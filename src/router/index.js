@@ -76,6 +76,41 @@ const router = createRouter({
       component: () => import('@/views/InstallView.vue'),
       meta: { public: true, hideTabBar: true },
     },
+    // Secret Santa
+    {
+      path: '/santa',
+      name: 'santa',
+      component: () => import('@/views/SantaView.vue'),
+      meta: { tab: 'santa' },
+    },
+    {
+      path: '/santa/nuovo',
+      name: 'santa-new',
+      component: () => import('@/views/SantaGroupFormView.vue'),
+      meta: { tab: 'santa', hideTabBar: true, modal: true },
+    },
+    {
+      // Link d'invito a un gruppo: pubblico per l'anteprima (prima di /santa/:groupId)
+      path: '/santa/invito/:code',
+      name: 'santa-invite',
+      component: () => import('@/views/SantaInviteView.vue'),
+      props: true,
+      meta: { public: true, hideTabBar: true },
+    },
+    {
+      path: '/santa/:groupId',
+      name: 'santa-group',
+      component: () => import('@/views/SantaGroupView.vue'),
+      props: true,
+      meta: { tab: 'santa' },
+    },
+    {
+      path: '/santa/:groupId/modifica',
+      name: 'santa-edit',
+      component: () => import('@/views/SantaGroupFormView.vue'),
+      props: true,
+      meta: { tab: 'santa', hideTabBar: true, modal: true },
+    },
     {
       path: '/storico',
       name: 'history',

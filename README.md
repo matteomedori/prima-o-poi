@@ -20,21 +20,24 @@ src/
                    CategoryChips, BottomSheet, ActionSheet, EmptyState, Celebration, AppIcon,
                    UserAvatar, AvatarCropper, InstallGuide, AppToast, PullToRefresh
   composables/     useWishes (dati), useAuth (account), useSync (sincronizzazione),
-                   useFriends (amici), useReservations (regali prenotati), useAvatar (immagine del
-                   profilo), useListFilters, useGoBack,
+                   useFriends (amici), useReservations (regali prenotati), useSanta (Secret Santa),
+                   useAvatar (immagine del profilo), useListFilters, useGoBack,
                    useStandalone, useScroll, useActionSheet, useToast
   lib/             client Supabase, archivi locali IndexedDB (desideri, avatar), cache foto e avatar
                    degli amici, messaggi di errore, piattaforma/installazione, badge di Netlify
   router/          rotte: /, /nuovo, /desiderio/:id, /desiderio/:id/modifica, /amici,
                    /amici/aggiungi, /amici/regali, /amici/:friendId, /amici/:friendId/desiderio/:id,
-                   /invito/:code, /installa, /storico, /impostazioni
+                   /invito/:code, /santa, /santa/nuovo, /santa/invito/:code, /santa/:groupId,
+                   /santa/:groupId/modifica, /installa, /storico, /impostazioni
   utils/           formattazione, ridimensionamento foto, generazione id
   views/           WelcomeView, HomeView, WishFormView, WishDetailView, HistoryView, SettingsView,
-                   FriendsView, AddFriendView, FriendProfileView, GiftsView, InviteView, InstallView
+                   FriendsView, AddFriendView, FriendProfileView, GiftsView, InviteView, InstallView,
+                   SantaView, SantaGroupView, SantaGroupFormView, SantaInviteView
 supabase/
   migrations/      001_init.sql (tabelle, RLS, Storage), 002_friends.sql (amici e inviti),
                    003_invite_preview.sql (anteprima dell'invito), 004_avatars.sql (immagine del
-                   profilo), 005_reservations.sql (regali prenotati): da eseguire in ordine in Supabase
+                   profilo), 005_reservations.sql (regali prenotati), 006_secret_santa.sql (Secret Santa):
+                   da eseguire in ordine in Supabase
   maintenance/     query di sola lettura per eliminare account senza lasciare file orfani
 netlify/          funzione link-preview (anteprima dei link) e i suoi moduli in netlify/lib
 tests/             test dell'app (Vitest); in tests/dom quelli sul DOM (happy-dom); in tests/sql
@@ -93,6 +96,26 @@ Regola fondamentale: **chi ha un desiderio non deve mai sapere se qualcuno l'ha 
   - l'ultima versione resta in localStorage per l'uso offline e viene cancellata all'uscita dall'account;
   - finché la migrazione 005 non è eseguita, tutto questo resta nascosto.
 
+## Secret Santa
+
+Gruppi (es. amici, parenti) in cui ognuno riceve in sorte un altro partecipante a cui fare il regalo. Regola fondamentale: **nessuno, nemmeno l'organizzatore, vede gli abbinamenti degli altri**.
+
+- **Tab Santa** (`/santa`): i miei gruppi (emoji, nome, data, budget, stato), gli inviti in arrivo con **Partecipo** / **Rifiuta** e **Crea gruppo**. Il badge sulla tab conta gli inviti e le estrazioni appena fatte che non ho ancora aperto.
+- **Gruppo** (`/santa/:groupId`):
+  - mostra data con conto alla rovescia, budget, luogo, note e partecipanti con avatar e stato;
+  - per l'organizzatore ci sono **Invita amici** (selezione multipla), **Invita con un link** (valido 14 giorni, per chiunque, fino all'estrazione), **Esclusioni** (coppie che non possono pescarsi), **Avvia estrazione** e, dopo, **Rifai estrazione** con conferma;
+  - per cambiare partecipanti o esclusioni dopo l'estrazione, l'app chiede di annullarla.
+- **Il mio abbinamento**: dopo l'estrazione compare "Fai il regalo a… 🎁". La prima volta è un pacco da aprire con un tocco. Poi si vedono la lista dei desideri di quella persona (sola lettura, con **Apri link**) e lo stato del mio regalo (Da comprare / Comprato / Consegnato) con una nota privata.
+- **La mia lista**: ognuno sceglie se chi gli fa il regalo vede tutti i suoi desideri visibili agli amici o una sola categoria.
+- **Uscire dopo l'estrazione** (o eliminare l'account) annulla gli abbinamenti per tutti: il gruppo torna aperto e l'organizzatore rifà l'estrazione. L'organizzatore non esce: archivia o elimina il gruppo.
+- **Invito con link** (`/santa/invito/:codice`): mostra un'anteprima anche senza accesso (gruppo, organizzatore, data, budget), poi la registrazione o l'accesso e l'ingresso nel gruppo. Nel browser segue la stessa guida all'installazione degli inviti degli amici.
+- **Offline**: gruppi, il mio destinatario, la sua lista, le foto e gli avatar restano in cache (localStorage e Cache del browser) e si vedono anche senza rete. All'uscita dall'account viene cancellato tutto.
+- **Privacy sul server** (`006_secret_santa.sql`):
+  - `santa_assignments` si legge e si modifica solo nella riga in cui si fa il regalo: la RLS nasconde le altre anche a count e join;
+  - l'estrazione `draw_santa` è una funzione security definer che restituisce solo ok o un errore, mai gli abbinamenti. Usa casualità crittografica (`gen_random_uuid`) e un backtracking che rispetta le esclusioni e la regola "nessuno pesca sé stesso", in un'unica transazione, e dice chiaramente quando le esclusioni rendono l'estrazione impossibile;
+  - chi fa il regalo vede i desideri del destinatario (visibili agli amici, non eliminati, non comprati, della categoria scelta), le loro foto e l'avatar, anche se non sono amici. Lo permettono policy aggiunte apposta: quelle esistenti non cambiano;
+  - il gruppo si modifica solo con le funzioni, e solo dall'organizzatore. Dopo l'estrazione non si aggiungono membri né si cambiano le esclusioni, finché non la si annulla.
+
 ## Configurare Supabase
 
 1. Crea un progetto su [supabase.com](https://supabase.com) (una regione europea, es. Frankfurt).
@@ -113,6 +136,13 @@ Regola fondamentale: **chi ha un desiderio non deve mai sapere se qualcuno l'ha 
    Poi esegui `supabase/migrations/004_avatars.sql`: aggiunge l'immagine del profilo (colonne `avatar_path`, `avatar_updated_at` e `avatar_thumb` in `profiles`, bucket privato `avatars` con le sue policy, la funzione `list_friend_avatars`) e aggiorna `get_invite_preview` perché restituisca anche la miniatura dell'avatar di chi invita.
 
    Poi esegui `supabase/migrations/005_reservations.sql`. Aggiunge le prenotazioni dei regali: la tabella `reservations` con le sue policy, il trigger che cancella le prenotazioni quando si rimuove un'amicizia e le funzioni `can_reserve_wish`, `list_my_reservations` e `list_friend_reservations`.
+
+   Poi esegui `supabase/migrations/006_secret_santa.sql`. Aggiunge il Secret Santa:
+   - le tabelle `santa_groups`, `santa_members`, `santa_invites`, `santa_exclusions` e `santa_assignments`, con RLS e permessi espliciti;
+   - l'estrazione `draw_santa` e le funzioni per l'app;
+   - le policy che fanno vedere a chi fa il regalo la lista, le foto e l'avatar del destinatario.
+
+   Finché non è eseguita, la tab Santa dice che il Secret Santa non è ancora attivo.
 
    Tutti gli script si possono rieseguire senza problemi, in ordine. Unica eccezione: 003 rieseguito dopo 004 dà errore (senza cambiare nulla), perché 004 ha aggiunto una colonna a `get_invite_preview`; in quel caso basta rieseguire anche 004.
 3. **Authentication → Sign In / Providers → Email**: lascia attivo il provider Email e **disattiva "Confirm email"**, così dopo la registrazione si entra subito. Nella stessa pagina imposta la lunghezza minima della password a **8**.
@@ -202,7 +232,7 @@ npm test
 ```
 
 - `tests/*.test.js`: sincronizzazione, foto e amici, con IndexedDB e Supabase simulati.
-- `tests/sql/*.test.js`: le migrazioni SQL eseguite su un vero Postgres in memoria (PGlite), con ruoli, `auth.uid()` e Storage simulati come in Supabase: chi vede cosa, richieste, inviti, ricerca profili, avatar, prenotazioni (il proprietario non le vede in nessun modo).
+- `tests/sql/*.test.js`: le migrazioni SQL eseguite su un vero Postgres in memoria (PGlite), con ruoli, `auth.uid()` e Storage simulati come in Supabase: chi vede cosa, richieste, inviti, ricerca profili, avatar, prenotazioni (il proprietario non le vede in nessun modo), Secret Santa (nessuno vede gli abbinamenti altrui; le estrazioni casuali ripetute rispettano le esclusioni).
 - `tests/dom/*.test.js`: codice e componenti che lavorano sulla pagina (spazio per il badge di Netlify, gesti dell'editor di ritaglio, "Lo prendo io" nel dettaglio), con happy-dom.
 
 ## Icone

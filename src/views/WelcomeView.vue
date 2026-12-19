@@ -15,11 +15,12 @@ const route = useRoute()
 // Arrivati da un link d'invito: dopo l'accesso si torna lì
 const redirect = safeRedirect(route.query.redirect)
 const invited = !!redirect?.startsWith('/invito/')
+const santaInvited = !!redirect?.startsWith('/santa/invito/')
 const { signIn, signUp, isConfigured, configError } = useAuth()
 
 // Dalla pagina d'invito si arriva con ?mode=signup (Crea account) o ?mode=login (Ho già un account)
 const requestedMode = ['login', 'signup'].includes(route.query.mode) ? route.query.mode : null
-const mode = ref(requestedMode ?? (invited ? 'signup' : 'login')) // login | signup
+const mode = ref(requestedMode ?? (invited || santaInvited ? 'signup' : 'login')) // login | signup
 const isSignup = computed(() => mode.value === 'signup')
 
 const form = reactive({ email: '', password: '', username: '' })
@@ -103,6 +104,9 @@ async function submit() {
 
     <p v-if="invited" class="notice invited">
       Hai ricevuto un invito: {{ isSignup ? 'crea un account' : 'accedi' }} per diventare amici.
+    </p>
+    <p v-else-if="santaInvited" class="notice invited">
+      Sei invitato a un Secret Santa: {{ isSignup ? 'crea un account' : 'accedi' }} per partecipare.
     </p>
     <p v-if="!isConfigured" class="notice error-text">{{ configError }}</p>
     <p v-else-if="!online" class="notice">

@@ -14,6 +14,7 @@ export const server = {
   noAvatarColumns: false, // simula la migrazione 004 non ancora eseguita
   reservations: new Map(), // wish_id -> { wish_id, wish_owner_id, reserved_by, status, note }
   canReserve: () => true, // (wishId) => false simula la policy che rifiuta
+  santaAssignments: [], // { group_id, giver_id, receiver_id, gift_status, gift_note }
 }
 
 export const PHOTO_BUCKET = 'wish-photos'
@@ -68,6 +69,7 @@ class Query {
     server.calls.push({ table: this.table, op: this.ins ? 'insert' : this.patch ? 'update' : this.del ? 'delete' : this.up ? 'upsert' : 'select' })
     if (this.table === 'friendships') return this.execFriendships()
     if (this.table === 'reservations') return this.execReservations()
+    if (this.table === 'santa_assignments') return this.execSantaAssignments()
     if (this.up) {
       serverUpsert(this.up)
       return { data: null, error: null, status: 201 }
@@ -119,6 +121,15 @@ class Query {
       return { data: null, error: null, status: 204 }
     }
     return { data: matching.map(({ note, reserved_by, ...r }) => r), error: null, status: 200 }
+  }
+  // Policy di 006: ognuno legge e modifica solo la riga in cui fa il regalo
+  execSantaAssignments() {
+    const own = server.santaAssignments.filter((a) => a.giver_id === server.uid && this.filters.every((f) => f(a)))
+    if (this.patch) {
+      own.forEach((a) => Object.assign(a, this.patch))
+      return { data: own.map((a) => ({ group_id: a.group_id })), error: null, status: 200 }
+    }
+    return { data: own.map((a) => ({ ...a })), error: null, status: 200 }
   }
   // Regole essenziali delle policy di 002 (quelle vere sono verificate dai test SQL)
   execFriendships() {

@@ -58,3 +58,41 @@ export function hostname(href) {
     return ''
   }
 }
+
+/* ---------- Giorni (date senza ora, es. la data dello scambio "2026-12-24") ---------- */
+
+/** "2026-12-24" → Date a mezzanotte ora locale (non UTC), oppure null. */
+export function parseDay(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '')
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null
+}
+
+/** "2026-12-24" → "giovedì 24 dicembre 2026" (o senza giorno della settimana). */
+export function formatDay(value, { weekday = false } = {}) {
+  const d = parseDay(value)
+  if (!d) return ''
+  return d.toLocaleDateString('it-IT', {
+    ...(weekday ? { weekday: 'long' } : {}),
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+}
+
+/** Giorni da oggi alla data (0 = oggi, negativo = passata), oppure null. */
+export function daysUntil(value, now = new Date()) {
+  const d = parseDay(value)
+  if (!d) return null
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.round((d - today) / 86_400_000) // round: i giorni con il cambio dell'ora durano 23 o 25 ore
+}
+
+/** "Mancano 5 giorni", "Manca 1 giorno", "È oggi!", "Era 3 giorni fa" (vuoto senza data). */
+export function countdownLabel(value, now = new Date()) {
+  const n = daysUntil(value, now)
+  if (n == null) return ''
+  if (n > 1) return `Mancano ${n} giorni`
+  if (n === 1) return 'Manca 1 giorno'
+  if (n === 0) return 'È oggi!'
+  return n === -1 ? 'Era ieri' : `Era ${-n} giorni fa`
+}
